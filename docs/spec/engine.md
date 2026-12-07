@@ -46,6 +46,20 @@ Two things set the large-file number:
   unbuffered writes and write-through (4 MiB/s with one write in flight) all measured no faster or far slower, so the
   single sequential writer stays.
 
+A check of the 2 GiB / 30 s checkpoint build on 2026-12-06 (`bench.mjs`-style runs alternating between tools, fresh
+destination every run, NAS at 100-200 MB/s that day, run-to-run spread large) shows the single-writer engine at or
+ahead of every other tool on all three shapes, so no copy-method switch was added:
+
+| Copy to the share | robocopy | Copy-Item | xfer |
+| --- | --- | --- | --- |
+| one 8 GiB file | 82.6-86.6 s (`/J`, two runs) | 84.8-86.7 s (two runs) | 60.2-61.1 s (three runs, 1.4x) |
+| 10 000 files of 4-64 KiB, 352 MiB | 32.2-73.5 s (`/MT:32`, three runs) | 117-163 s (three runs) | 26.0-39.6 s (three runs) |
+| mixed: 4, 5, 6, 7 GiB files plus 10 000 small files, 22.3 GiB | 176.7 and 264.9 s (`/MT:32 /J`) | 609 and 1022 s | 122.7 and 142.9 s |
+
+Tried and not kept: reading in 64 MiB chunks when the source is a spinning disk (seek-penalty detection). Copying a
+7.6 GiB and an 11.7 GiB file from the HDD to the NAS took 86.4-88.0 s (16 MiB) and 86.7 s (64 MiB), because the share, not
+the source disk, set the rate. The earlier 25% gain does not appear when the share is the limit.
+
 A session that reaches the share through a different network path can show robocopy copying 8 GiB in under a second
 with almost no traffic on the NIC. Take speed measurements from a session whose NIC counters move by the size of the
 file.
