@@ -133,9 +133,33 @@ pub struct JobSummary {
     pub conflicts: u64,
     pub rate: u64,
     pub eta_secs: Option<u64>,
+    pub io: Option<IoSample>,
     pub active: Vec<ActiveFile>,
     pub created_at: i64,
     pub finished_at: Option<i64>,
+}
+
+/// What the running job's reads and writes did in the last window: bytes per second and how long each operation took.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IoSample {
+    /// Unix milliseconds at which the window closed; a new value means a new sample.
+    pub at: i64,
+    pub read_bytes_per_sec: u64,
+    pub write_bytes_per_sec: u64,
+    /// `None` when no read finished in the window.
+    pub read_ms: Option<Latency>,
+    /// `None` when no write finished in the window.
+    pub write_ms: Option<Latency>,
+}
+
+/// Milliseconds one read or write operation took: the average, the quickest and the slowest in the window.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Latency {
+    pub avg_ms: f64,
+    pub min_ms: f64,
+    pub max_ms: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -189,6 +213,6 @@ pub struct EventLine {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ServerLine {
-    Event(EventLine),
+    Event(Box<EventLine>),
     Response(Response),
 }

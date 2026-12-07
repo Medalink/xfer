@@ -19,7 +19,7 @@ use crate::model::{
     JobState, Settings, WaitReason,
 };
 use crate::paths::{lock, now_ms};
-use crate::protocol::{Event, ItemView, JobSummary, ResolveTarget};
+use crate::protocol::{Event, IoSample, ItemView, JobSummary, ResolveTarget};
 use crate::shared::{Bus, LiveCounters, Shared};
 use crate::worker::{self, Planned};
 
@@ -28,6 +28,7 @@ const IDENTITY_EVERY: Duration = Duration::from_secs(2);
 const BACKOFF_SECS: [i64; 6] = [1, 2, 4, 8, 15, 30];
 const RATE_WINDOW: Duration = Duration::from_millis(250);
 const RATE_TIME_CONSTANT: f64 = 5.0;
+const IO_WINDOW: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, Copy)]
 enum Probe {
@@ -60,6 +61,8 @@ struct Entry {
     rate: f64,
     meter_bytes: u64,
     meter_at: Instant,
+    io: Option<IoSample>,
+    io_at: Instant,
     last_emit: Instant,
     last_signature: u64,
 }
@@ -89,6 +92,8 @@ impl Entry {
             last_identity_check: now,
             rate: 0.0,
             meter_at: now,
+            io: None,
+            io_at: now,
             last_emit: now,
             last_signature: 0,
         }
@@ -115,6 +120,7 @@ impl Entry {
             conflicts: counters.conflicts,
             rate,
             eta_secs,
+            io: self.io,
             active: self
                 .run
                 .as_ref()
@@ -147,6 +153,7 @@ impl Entry {
             c.files_failed,
             c.conflicts,
             u64::from(self.live.scan_done.load(Ordering::Relaxed)),
+            self.io.map_or(0, |io| io.at.unsigned_abs()),
         ] {
             h = h.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(v);
         }
@@ -324,6 +331,7 @@ impl Inner {
                 .spawn(move || cleanup_parts(&shared, id, &dest));
         }
         self.meter(entry);
+        close_io_window_when_due(entry);
         let changed = entry.signature() != entry.last_signature;
         if changed && entry.last_emit.elapsed() >= TICK {
             entry.emit(shared);
@@ -420,6 +428,25 @@ impl Inner {
         entry.meter_bytes = bytes;
         entry.meter_at = Instant::now();
     }
+}
+
+fn close_io_window_when_due(entry: &mut Entry) {
+    let elapsed = entry.io_at.elapsed();
+    if elapsed < IO_WINDOW {
+        return;
+    }
+    let (read_bytes, read_ms) = entry.live.io.read.take();
+    let (write_bytes, write_ms) = entry.live.io.write.take();
+    let running = entry.run.is_some() && entry.state == JobState::Running;
+    let per_sec = |bytes: u64| (bytes as f64 / elapsed.as_secs_f64()) as u64;
+    entry.io = running.then(|| IoSample {
+        at: now_ms(),
+        read_bytes_per_sec: per_sec(read_bytes),
+        write_bytes_per_sec: per_sec(write_bytes),
+        read_ms,
+        write_ms,
+    });
+    entry.io_at = Instant::now();
 }
 
 fn cleanup_parts(shared: &Shared, job: JobId, dest: &Path) {

@@ -147,6 +147,14 @@ impl Hooks for ItemHooks<'_> {
         }
     }
 
+    fn read_done(&self, bytes: u64, took: Duration) {
+        self.ctx.live.io.read.record(bytes, took);
+    }
+
+    fn write_done(&self, bytes: u64, took: Duration) {
+        self.ctx.live.io.write.record(bytes, took);
+    }
+
     fn throttle(&self, bytes: u64) {
         self.ctx.shared.limiter.acquire(bytes);
     }

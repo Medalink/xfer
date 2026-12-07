@@ -27,6 +27,10 @@ pub type Hash = [u8; 16];
 pub trait Hooks: Sync {
     fn should_stop(&self) -> bool;
     fn progress(&self, bytes: u64);
+    /// `bytes` came off the source in `took`: one chunk of a large file, or one whole small file.
+    fn read_done(&self, bytes: u64, took: Duration);
+    /// `bytes` went to the destination in `took`: one chunk of a large file, or one whole small file.
+    fn write_done(&self, bytes: u64, took: Duration);
     fn throttle(&self, bytes: u64);
     fn checkpoint(&self, watermark: u64);
     fn resumed(&self, watermark: u64, from: u64);
@@ -105,6 +109,7 @@ pub fn copy_small(
     SMALL_BUF.with(|cell| {
         let mut buf = cell.borrow_mut();
         buf.clear();
+        let read_started = Instant::now();
         let mut file = open_source(src).map_err(CopyError::source)?;
         let meta = file.metadata().map_err(CopyError::source)?;
         Read::by_ref(&mut file)
@@ -115,9 +120,11 @@ pub fn copy_small(
         if buf.len() as u64 > SMALL_MAX {
             return Err(CopyError::SourceChanged);
         }
+        hooks.read_done(buf.len() as u64, read_started.elapsed());
         hooks.throttle(buf.len() as u64);
         let mtime = meta.modified().map_err(CopyError::source)?;
         let hash = want_hash.then(|| xxhash_rust::xxh3::xxh3_128(&buf).to_le_bytes());
+        let write_started = Instant::now();
         let placed = match mode {
             Mode::CreateNew => create_small(dst, &buf, mtime, durable)?,
             Mode::Replace => {
@@ -133,6 +140,7 @@ pub fn copy_small(
             }
         };
         if placed {
+            hooks.write_done(buf.len() as u64, write_started.elapsed());
             hooks.progress(buf.len() as u64);
             Ok(Placed::Done { hash })
         } else {
@@ -226,6 +234,7 @@ fn read_ahead(
     chunks: &mpsc::SyncSender<Vec<u8>>,
     spare: &mpsc::Receiver<Vec<u8>>,
     abort: &AtomicBool,
+    hooks: &dyn Hooks,
 ) -> io::Result<Option<Hash>> {
     let ReadAhead {
         mut src,
@@ -244,7 +253,9 @@ fn read_ahead(
         let want = usize::try_from(end - position).map_or(CHUNK, |r| r.min(CHUNK));
         let mut buf = spare.try_recv().unwrap_or_default();
         buf.resize(want, 0);
+        let started = Instant::now();
         src.read_exact(&mut buf)?;
+        hooks.read_done(want as u64, started.elapsed());
         if let Some(h) = hasher.as_mut() {
             h.update(&buf);
         }
@@ -289,7 +300,8 @@ pub fn copy_large_data(args: &LargeArgs<'_>) -> Result<LargeData, CopyError> {
     let hooks = args.hooks;
     let outcome = std::thread::scope(|scope| {
         let abort_ref = &abort;
-        let reader = scope.spawn(move || read_ahead(reader_job, &chunk_tx, &spare_rx, abort_ref));
+        let reader =
+            scope.spawn(move || read_ahead(reader_job, &chunk_tx, &spare_rx, abort_ref, hooks));
         let written = write_chunks(&mut out, resumed_from, &chunk_rx, &spare_tx, hooks);
         abort.store(true, Ordering::Relaxed);
         drop(chunk_rx);
@@ -328,8 +340,10 @@ fn write_chunks(
     let mut since_time = Instant::now();
     while let Ok(chunk) = chunks.recv() {
         hooks.throttle(chunk.len() as u64);
+        let started = Instant::now();
         out.write_all(&chunk).map_err(CopyError::dest)?;
         let len = chunk.len() as u64;
+        hooks.write_done(len, started.elapsed());
         position += len;
         since_bytes += len;
         hooks.progress(len);

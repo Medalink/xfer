@@ -95,9 +95,24 @@ export interface JobSummary {
     conflicts: number;
     rate: number;
     etaSecs: number | null;
+    io: IoSample | null;
     active: ActiveFile[];
     createdAt: number;
     finishedAt: number | null;
+}
+
+export interface IoSample {
+    at: number;
+    readBytesPerSec: number;
+    writeBytesPerSec: number;
+    readMs: Latency | null;
+    writeMs: Latency | null;
+}
+
+export interface Latency {
+    avgMs: number;
+    minMs: number;
+    maxMs: number;
 }
 
 export interface Existing {

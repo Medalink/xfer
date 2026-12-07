@@ -90,9 +90,17 @@ pub struct JobSummary {
     pub files_failed: u64, pub conflicts: u64,
     pub rate: u64,                   // bytes per second, 5 s exponential moving average
     pub eta_secs: Option<u64>,       // None until scan_done and rate > 0
+    pub io: Option<IoSample>,        // Some only while the job runs; a new `at` every second
     pub active: Vec<ActiveFile>,     // at most 8 files in flight (files of 1 MiB and more)
     pub created_at: i64, pub finished_at: Option<i64>,
 }
+
+pub struct IoSample {                // the last 1 s window of reads from the source and writes to the destination
+    pub at: i64,                     // unix ms at which the window closed
+    pub read_bytes_per_sec: u64, pub write_bytes_per_sec: u64,   // bytes actually moved: files already there or skipped add nothing
+    pub read_ms: Option<Latency>, pub write_ms: Option<Latency>, // None when no operation finished in the window
+}
+pub struct Latency { pub avg_ms: f64, pub min_ms: f64, pub max_ms: f64 }  // per operation, see below
 
 pub struct ActiveFile { pub item: ItemId, pub name: String, pub size: u64, pub done: u64 }
 
@@ -116,6 +124,12 @@ pub enum Event {                     // pushed to subscribed connections as { "e
 items so the bar reaches 100%. A reply to a bad request is `Err`; a line that does not parse is answered with an `Err`
 whose `id` is 0. Responses and events share the connection: a client matches responses by `id` and treats every
 object with an `event` key as an event.
+
+`io` is measured in the copy path with atomic counters and closed once a second by the supervisor. An operation is one
+16 MiB chunk of a large file, or one whole small file (open and read for a read; create, write and rename for a write).
+Time spent waiting on the bandwidth limit, hashing and verifying is not counted. A job that is not running has `io:
+null`, so a client draws nothing for it. `Job` events carry a new `io.at` every second while a job runs, even when no
+byte moved, which is how a client sees a stall.
 
 `Resolve` takes effect before it replies. Overwrite, keep-both and newer-wins read the destination (keep-both picks
 `name (2).ext`, the first free name). Skip removes a leftover part file. Conflicts that are not `Conflict` any more
