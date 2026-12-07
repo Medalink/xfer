@@ -131,7 +131,7 @@ export function actionsFor(job: JobSummary, chartShown: boolean): JobAction[] {
             break;
     }
 
-    if (job.filesFailed > 0 && job.state.type !== 'cancelled') {
+    if (job.filesFailed > 0 && job.state.type === 'done_with_errors') {
         actions.unshift('retry_failed');
     }
 

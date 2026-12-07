@@ -201,7 +201,12 @@ fn prompt_inner(args: &PromptArgs) -> Result<u8, u8> {
 }
 
 fn show_app_ignoring_failure() {
-    let _ = start_app(&[]);
+    let installed_beside = std::env::current_exe()
+        .map(|exe| exe.with_file_name(format!("xfer-app{}", std::env::consts::EXE_SUFFIX)))
+        .is_ok_and(|app| app.is_file());
+    if installed_beside {
+        let _ = start_app(&[]);
+    }
 }
 
 fn start_app(args: &[std::ffi::OsString]) -> Result<(), u8> {

@@ -142,6 +142,7 @@ impl Hooks for ItemHooks<'_> {
 
     fn progress(&self, bytes: u64) {
         LiveCounters::add(&self.ctx.live.bytes_done, bytes);
+        LiveCounters::add(&self.ctx.live.bytes_copied, bytes);
         if let Some(active) = &self.active {
             active.fetch_add(bytes, Ordering::Relaxed);
         }
@@ -747,7 +748,6 @@ fn complete_skipped(ctx: &PassCtx, item: &mut Item) {
     );
     LiveCounters::add(&ctx.live.files_done, 1);
     LiveCounters::add(&ctx.live.bytes_done, size);
-    LiveCounters::add(&ctx.live.bytes_skipped, size);
 }
 
 fn mark_conflict(ctx: &PassCtx, item: &mut Item) {
@@ -812,7 +812,6 @@ pub fn clear_identical_conflicts(ctx: &PassCtx) {
         LiveCounters::subtract(&ctx.live.conflicts, 1);
         LiveCounters::add(&ctx.live.files_done, 1);
         LiveCounters::add(&ctx.live.bytes_done, item.size);
-        LiveCounters::add(&ctx.live.bytes_skipped, item.size);
         cleared += 1;
     }
     if cleared > 0 {

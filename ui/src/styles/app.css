@@ -226,7 +226,7 @@
 }
 
 .job-figure .sd-stat-value small {
-    font-size: var(--text-2xs);
+    font-size: var(--text-sm);
 }
 
 .job-figure .sd-stat-label {

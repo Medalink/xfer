@@ -81,7 +81,7 @@ impl Entry {
             state: row.state,
             created_at: row.created_at,
             finished_at: row.finished_at,
-            meter_bytes: row.counters.bytes_done,
+            meter_bytes: 0,
             live,
             run: None,
             pass_started: now,
@@ -162,6 +162,9 @@ impl Entry {
 
     fn apply(&mut self, shared: &Shared, event: JobEvent) -> Result<(), String> {
         self.state = self.state.on(event).map_err(|e| e.to_string())?;
+        if self.state != JobState::Running {
+            self.io = None;
+        }
         let finished_at = self.state.is_finished().then(now_ms);
         if finished_at.is_some() {
             self.finished_at = finished_at;
@@ -201,6 +204,9 @@ impl Entry {
         let run = Arc::new(JobRun::new());
         self.run = Some(Arc::clone(&run));
         self.pass_started = Instant::now();
+        self.live.io.read.take();
+        self.live.io.write.take();
+        self.io_at = Instant::now();
         let shared = Arc::clone(shared);
         let live = Arc::clone(&self.live);
         let id = self.id;
@@ -409,11 +415,7 @@ impl Inner {
         if elapsed < RATE_WINDOW {
             return;
         }
-        let bytes = entry
-            .live
-            .bytes_done
-            .load(Ordering::Relaxed)
-            .saturating_sub(entry.live.bytes_skipped.load(Ordering::Relaxed));
+        let bytes = entry.live.bytes_copied.load(Ordering::Relaxed);
         let running = entry.run.is_some() && entry.state == JobState::Running;
         let instant = if running {
             bytes.saturating_sub(entry.meter_bytes) as f64 / elapsed.as_secs_f64()
@@ -825,7 +827,6 @@ impl Engine {
                     delta.bytes_done = i64::try_from(size).unwrap_or(i64::MAX);
                     LiveCounters::add(&live.files_done, 1);
                     LiveCounters::add(&live.bytes_done, size);
-                    LiveCounters::add(&live.bytes_skipped, size);
                 }
                 Planned::Copy { decision, dest_rel } => {
                     item.state = item

@@ -158,8 +158,8 @@ xfer on a headless Linux box.
 ```
 xfer copy <src>... <dest> [--verify size|hash] [--on-conflict ask|overwrite|skip|keep-both|newer] [--no-skip-identical] [--wait]
 xfer move <src>... <dest> [same flags]
-xfer add --list-file <file> (--copy|--move) --dest <dir>    # used by the shell hooks; the file is UTF-8, one path per line, deleted after reading
-xfer paste <dir>                                         # files on the clipboard (copy or cut) into <dir>
+xfer add --list-file <file> (--copy|--move) --dest <dir>    # used by the shell hooks; the file is UTF-8, one path per line, deleted after reading; then opens or focuses `xfer-app` when it is installed beside this executable
+xfer paste <dir>                                         # files on the clipboard (copy or cut) into <dir>; then opens or focuses `xfer-app` like `add`
 xfer prompt [--copy|--move] <path>...                    # used by the Finder and file manager hooks: starts `xfer-app` beside this executable (a running one is focused instead, `docs/spec/app.md`) with the paths on its destination prompt
 xfer ls [--json]                                         # jobs, one line each
 xfer watch [<job>]                                       # live progress until the job (or all jobs) finish; Ctrl+C only detaches
