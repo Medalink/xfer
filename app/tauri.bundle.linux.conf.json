@@ -1,0 +1,6 @@
+{
+  "bundle": {
+    "targets": ["deb", "appimage"],
+    "externalBin": ["binaries/xfer"]
+  }
+}

@@ -14,26 +14,36 @@ ports. ESLint enforces both.
 
 ## Screens
 
-- **Transfers** (the window): one row per job, newest first. A row shows what is moving (`3 items -> \\nas\share\Movies`),
-  a progress bar, bytes done of total, files done of total, the rate, the ETA, and the state in words ("Waiting for
-  the destination, retrying in 12 s"). Its actions: Pause or Resume, Cancel, Retry now (Waiting), Retry failed,
-  Start now (Queued), Remove (finished). Expanding a row shows the files in flight with their own bars, then Conflicts
-  and Failed lists. Pause all and Resume all sit in the header.
-- **Conflict sheet**: opens when a conflict arrives and the window is focused, or from the row. It shows the file name,
-  the existing file's size and date next to the incoming one's, and Overwrite, Keep both, Skip, Newer wins, with "Do
-  this for the other N conflicts in this job". Nothing at the destination changes until a choice is made; the rest of
-  the job keeps copying meanwhile.
-- **Drop target**: dropping files on the window shows the destination prompt: recent destinations, Choose folder,
-  Copy or Move.
-- **Settings**: verify copies (size or hash), workers for small and large files, bandwidth limit, start at login,
-  Explorer/Finder/file manager integration (status and install/uninstall), update track (release or beta), notify on
-  finish.
+- **Transfers** (the window): one row per job, newest first. A row has the action and what is moving (`Copy`, `3 items`),
+  the destination on its own line (`E:\…\share\Movies`, the middle of a long path shortened and the full path in the
+  tooltip), the progress as a large percentage over a full-width bar, the state in words with its status dot ("Waiting
+  for the destination, retrying in 12 s"), bytes done of total, the rate, the ETA and files done of total in tabular
+  numbers, and its actions. A job that has not started says "Not started". The first action is the default button,
+  the others are ghost buttons: Pause or Resume, Cancel, Retry now (Waiting), Retry failed, Start now (Queued),
+  Remove (finished). "Resolve N conflicts" sits beside Show details. Expanding a row shows the files in flight with
+  their own bars, then Conflicts and Failed lists, then a summary (from, to, started, finished). Pause all and Resume
+  all sit in the header. With no jobs the window is a dashed drop zone headed "Drop files or folders here".
+- **Conflict sheet**: opens when a conflict arrives and the window is focused, or from the row. It shows the file name
+  with its folder, "Already there" and "Incoming" side by side (size, date, time, the newer one marked), and Keep both,
+  Overwrite, Skip, Newer wins, with "Do this for the other N conflicts" just above them. Nothing at the destination
+  changes until a choice is made; the rest of the job keeps copying meanwhile.
+- **Drop target**: the whole window. While files are dragged over it a drop zone covers the window ("Drop to copy or
+  move"). Dropping shows the destination prompt: the items, Copy or Move, recent destinations, Choose folder. `xfer
+  prompt --move` opens it on Move.
+- **Settings**: grouped sections. Copying: verify copies (size or hash), workers for small and large files, bandwidth
+  limit, notify when a transfer finishes. File manager: Explorer/Finder/file manager integration (status per hook,
+  install and uninstall). Updates: update track (release or beta), version, check for updates.
 
 ## Motion and theme
 
 signal-design's tokens only: no local colours, radii, shadows or gradients (`ui/scripts/check-signal.mjs`, run by
-`pnpm lint`). Progress bars animate width with signal's motion tokens; a row entering or leaving the list animates;
-the rate updates without jitter (tabular numbers). `prefers-reduced-motion` turns motion off.
+`pnpm lint`). The progress bar glides: it eases toward each 10 Hz update on the `move` token, never moves backwards
+(a total that grows while scanning or a retry snaps it back), and idles when it has arrived. A row enters from above on
+`enter` and leaves on `exit`; its neighbours slide to their new places on `move`. Expanding a row animates its height
+on `move`. A state or action set that changes in place (Running, Paused, Done) cross-fades on `fast`. The conflict and
+settings sheets arrive from the right and the drop zone and prompt fade in on `enter`; each leaves on `exit`. The rate,
+ETA and byte columns have fixed widths and tabular numbers, so updates move nothing. `prefers-reduced-motion` turns all
+of it off; the content and state changes stay.
 
 ## Window and tray
 
@@ -42,9 +52,35 @@ The tray shows overall progress in its tooltip and offers Show, Pause all, Resum
 stops the daemon. A second launch focuses the existing window (`tauri-plugin-single-instance`) and forwards any paths
 it was given to the drop prompt.
 
+## Notifications
+
+With "Notify when a transfer finishes" on (the daemon's `notifyOnFinish`, default on), the Rust side sends an OS
+notification (`tauri-plugin-notification`) when a job it saw unfinished reaches Done ("Copied 3 items to Movies",
+"Moved 1 item to Movies") or DoneWithErrors ("Finished with 2 failed files"). Jobs already finished when the app
+connects, cancelled jobs and a changed setting never notify.
+
 ## Updates
 
 `fleet-updater` (fleet-kit, pinned by tag) with the release and beta tracks read from this repo's GitHub releases, a
 quiet banner offering "Restart to update". Before installing, the app sends `Shutdown` to the daemon so the installer
 can replace `xfer` too; the daemon checkpoints and exits, and the relaunched app starts it again, which resumes every
 job.
+
+## State, commands and build
+
+- The app keeps recent destinations and the update track in `app.json` in the data dir (`docs/spec/ipc.md`), and the
+  webview's profile in `webview/` beside it, so `XFER_DATA_DIR` moves all of it.
+- The webview reaches Rust through `xfer_request` (a daemon `Command`, answered with its `Reply`; `Hello`, `Subscribe`
+  and `Shutdown` are refused), `pick_folder`, `recent_destinations`, `remember_destination`, `integration_status`,
+  `integration_install`, `integration_uninstall`, `app_info`, `set_update_track`, `update_check` and `update_install`, and
+  hears `xfer-event`, `xfer-connection` and `xfer-open-paths`, whose payload is `{ paths: string[], kind: "copy" | "move" | null }`
+  (`kind` is the last `--copy` or `--move` that `xfer prompt` passed, and preselects the prompt's action). Paths from a first launch (`xfer prompt`) are held until
+  the webview's first request has been answered.
+- The binary is `xfer-app` and finds `xfer` beside itself. `cargo tauri build --config tauri.bundle.windows.conf.json`
+  (in `app/`) builds the NSIS installer, which carries `xfer.exe` and `xfer_shell.dll` and runs `xfer integrate install`
+  after installing and `xfer stop` and `xfer integrate uninstall` before removing. `tauri.bundle.macos.conf.json` builds
+  the `.app` (`scripts/build-macos.sh` makes the `.dmg`) and `tauri.bundle.linux.conf.json` the `.deb` and AppImage; both carry `xfer` as the sidecar
+  `binaries/xfer-<target triple>`, which Tauri installs beside `xfer-app`. A manual `cargo tauri build` makes updater artifacts (`createUpdaterArtifacts`), so it needs
+  `TAURI_SIGNING_PRIVATE_KEY` or `--config '{"bundle":{"createUpdaterArtifacts":false}}'`. `docs/release.md` is how a
+  release is built.
+- `e2e/app/run.mjs` drives the real app on a hidden Windows desktop against real copies.

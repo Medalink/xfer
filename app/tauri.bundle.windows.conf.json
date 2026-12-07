@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "../target/release/xfer.exe": "xfer.exe",
+      "../target/release/xfer_shell.dll": "xfer_shell.dll"
+    }
+  }
+}

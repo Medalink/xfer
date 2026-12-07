@@ -25,6 +25,31 @@ What the engine takes from it:
   A per-file fsync costs 3-5x and a per-file rename about 3x on SMB, so small files get neither.
 - Every tool hits the same disk ceiling on large files. The engine's job there is parity plus resumability.
 
+A later run with the finished engine (`e2e/run.mjs` scenario 7, from a normal PowerShell session, fresh data for every
+run, runs alternating between the tools) on the same NAS:
+
+| Copy to the share | robocopy | xfer |
+| --- | --- | --- |
+| 10 000 files, 325 MiB | 33.0-43.4 s (`/MT:32`, four runs) | 21.7-30.4 s (1.4-1.7x, three runs) |
+| one 4 GiB file | 26.7 s mean (`/J`, three runs) | 31.6 s mean (0.84x, three runs) |
+| one 8 GiB file, NAS at 120-150 MiB/s | 55.7 s mean (`/J`, two runs) | 66.4 s mean (0.84x, two runs) |
+
+Two things set the large-file number:
+
+- A flush (`FlushFileBuffers`) makes the NAS commit what it holds and leaves the link idle meanwhile. A plain copy loop
+  that flushed every 256 MiB took 45.5 s per 4 GiB, one that flushed only at the end 30.8 s, one that never flushed
+  28.3 s, robocopy `/J` 27.1 s. The engine therefore flushes and records its watermark every 2 GiB or 30 s, not every
+  256 MiB (44.4 s down to 31.6 s), and once more at the end. A crash costs at most 2 GiB or 30 s of copying again.
+- The remaining 15% is the end flush: robocopy returns while the NAS still holds the file in memory, xfer returns when
+  the NAS has committed it, because the journal only says Done, and a Move only deletes the source, for data the share
+  holds. Flushing from a second thread (the flush still blocks the NAS), four positional writers on separate handles,
+  unbuffered writes and write-through (4 MiB/s with one write in flight) all measured no faster or far slower, so the
+  single sequential writer stays.
+
+A session that reaches the share through a different network path can show robocopy copying 8 GiB in under a second
+with almost no traffic on the NIC. Take speed measurements from a session whose NIC counters move by the size of the
+file.
+
 ## Data model
 
 ```rust
@@ -75,7 +100,9 @@ under a dropped directory. Its destination is `dest / <root name> / <rel>`, or `
 
 ```
 Pending ──(dest free)──────────────▶ Copying ──▶ Verifying ──▶ Done ──(Move)──▶ SourceDeleted
+Pending ──(dest has the same size and mtime ±2 s)──▶ Skipped ("already at the destination")
 Pending ──(dest exists, not ours)──▶ Conflict
+Conflict ──(dest has the same size and mtime ±2 s, checked at the start of every pass)──▶ Skipped
 Conflict ──Overwrite / KeepBoth / OverwriteIfNewer(newer)──▶ Copying
 Conflict ──Skip / OverwriteIfNewer(not newer)──────────────▶ Skipped
 Copying ──transient error──▶ Copying (job goes Waiting; resumes from the watermark)
@@ -85,38 +112,62 @@ any non-terminal ──job Cancelled──▶ unchanged (the job stops; .part fi
 
 Done, SourceDeleted, Skipped and Failed are terminal. `Retry failed` moves Failed items back to Pending.
 
+### Files already at the destination
+
+A file whose destination exists with the same size and a modified time within 2 s of the source's (FAT and SMB time
+granularity; robocopy's default rule) is already copied. The item becomes Skipped with the reason "already at the
+destination", is counted as done, and nothing is written. The rule applies to a Pending item before any write, in
+Copy and Move jobs alike; a Move leaves the source of a Skipped item in place. Anything else that exists, including
+the same size with a different time, stays a Conflict. The option is `skip_identical` (job option, default true;
+setting for new jobs; `--no-skip-identical` per job), and a job stored without it reads as true.
+
+The first step of every pass (daemon start, resume, a Waiting job that `Retry now` or a probe brought back) also
+checks the job's Conflict items and moves those whose destination is identical by the same rule to Skipped, so
+conflicts recorded before the rule existed clear without a decision. It runs beside the workers, stops at the first
+destination error other than "not found", and skips items whose destination is gone. A job with `skip_identical` off
+keeps its conflicts. The rule compares size and time only, so a job with `Verify::Hash` does not hash a file it skips.
+
 ## Writing a file
 
-- **Small file** (size <= 8 MiB): `create_new` the final path, write it whole, close, set mtime. If `create_new`
+- **Small file** (size <= 8 MiB): `create_new` the final path, write it whole, set mtime, close (`sync_all` first for a
+  Move). The journal records it only when it is Done, so a crash leaves it Pending and the prefix rule below redoes it. If `create_new`
   finds the path taken, read the destination: when its bytes are a prefix of the source (a copy xfer started before a
   crash, or an identical file), the item is ours and is rewritten with `truncate`; otherwise it is a Conflict. A small
   file is never written over anything that is not a prefix of itself, so nothing is lost.
-- **Large file** (size > 8 MiB): write `<dir>/.<name>.xfer-<item id>` (hidden attribute set on Windows). Every 256 MiB
-  or 10 s, flush the data (`sync_data` / `FlushFileBuffers`) and then persist `bytes_done`. The watermark is never
+- **Large file** (size > 8 MiB): write `<dir>/.<name>.xfer-<item id>` (hidden attribute set on Windows; `<name>` is the
+  item's own name, so a KeepBoth decision keeps a finished part). Every 2 GiB
+  or 30 s, flush the data (`sync_data` / `FlushFileBuffers`) and then persist `bytes_done`. The watermark is never
   ahead of durable data. On resume, a part file shorter than the watermark restarts the file at 0; a longer one is
   truncated to the watermark and continued. At the end: flush, set mtime, then rename into place without replacing
   (`MoveFileExW` without `MOVEFILE_REPLACE_EXISTING`, `renameat2(RENAME_NOREPLACE)` on Linux with a check-then-rename
-  fallback where the filesystem rejects the flag, `renamex_np(RENAME_EXCL)` on macOS). A taken name at that point is a
-  Conflict; the part file stays until the decision.
+  fallback where the filesystem rejects the flag, `renamex_np(RENAME_EXCL)` on macOS). With `Verify::Hash` the part file
+  is hashed against the source before the rename (state Verifying), so a bad copy never appears under the final name.
+  A taken name at that point is a Conflict; the finished part file stays until the decision. A name that is already
+  taken when the file starts is a Conflict at once, unless it is xfer's own finished file from before a crash: the item
+  was Copying or Verifying, the part file is gone, and size and mtime equal the item's (and, with Hash, the hashes
+  agree).
 - **Overwrite** always writes a part file and replaces the old file only after the new one is complete, small files
   included. The old file is intact until the moment of the rename.
 - **KeepBoth** picks `name (2).ext`, `name (3).ext`, ... the first free name, and records it in `dest_rel`.
-- **Directories** are created as needed. Directory mtimes are set after their contents finish (best effort).
+- **Directories** are created as needed. Directory mtimes are set after their contents finish (best effort). A
+  folder that cannot be read during the scan becomes a Failed item with the reason.
 - **Symlinks** (Unix sources) are recreated as symlinks; a destination that refuses them (SMB) makes the item Skipped
   with the reason. Symlinked directories are never followed. Windows junctions and other reparse points are Skipped
   with the reason.
 - **Same volume, Move**: a plain rename, no data copied.
-- **Same SMB share, Copy** on Windows (source and destination volume serial and UNC root match): `CopyFileExW`, which
-  lets the server copy without sending the data over the network. Its progress callback feeds progress and honours
-  pause (the file restarts from 0 on resume). On Linux, `copy_file_range` is tried first for every file and falls
-  back to the read/write path.
+- **Same SMB share, Copy**: not special-cased yet. `CopyFileExW` (Windows) and `copy_file_range` (Linux) would let the
+  server copy without sending the data over the network, but `CopyFileExW` cannot resume mid-file, so it would give up
+  the watermark for the one case it helps. Both stay out until a measurement on a same-share copy shows a gain.
 - **Names the destination cannot hold** (Windows reserved names and characters, a trailing dot or space, on a Windows or
   SMB destination) are Failed with the reason. Names are never changed silently. A destination name that differs from
   another only by case meets `create_new`'s collision and becomes a Conflict like any other.
 
 ## Moving
 
-An item's source is deleted only after it reached Done, and for Move the default `Verify` is `Hash`. Directories are
+An item's source is deleted only after it reached Done, and for Move the default `Verify` is `Hash` (a Move never runs
+ with `Size`). The destination is synced (`sync_all`) before the source is deleted. Done and the deletion are not one
+ commit, so an item whose source is already gone but whose destination has the item's size and mtime is finished on
+ resume instead of failed. Directories are
 removed after all their items reached SourceDeleted, only when empty. A Move never deletes a source whose copy was
 Skipped or Failed.
 
@@ -141,9 +192,11 @@ back to Running and continues from the journal. `Retry now` probes at once.
 
 When a job is created, the destination root's identity is recorded: on Windows the volume serial number and the
 canonical UNC root (`\\server\share`) or drive root; on Unix `st_dev` and the `statfs` filesystem type. The identity
-is checked when a job starts or resumes, every 2 s while it runs, and before every directory xfer creates (the parent's
-`st_dev` / volume serial must match). A mismatch is Waiting(DestinationChanged). xfer never writes into a mount point
-whose share is not mounted.
+is checked when a job starts or resumes, every 2 s while it runs, and before every directory xfer creates (at most
+every 500 ms; the root must still resolve to the recorded volume). A mismatch is Waiting(DestinationChanged); an I/O
+error that follows an identity change is reported as DestinationChanged too. xfer never writes into a mount point
+whose share is not mounted, and it never creates the destination root: directories are created one level at a time
+below an ancestor it has verified, so a root that vanished surfaces as a missing path and the job waits.
 
 ## Scheduling
 
@@ -155,15 +208,20 @@ whose share is not mounted.
   destinations run side by side. `Start now` runs a queued job alongside.
 - A global bandwidth limit (setting, off by default) is a token bucket shared by every worker.
 - While any job is Running, the daemon holds a sleep inhibitor: `SetThreadExecutionState(ES_CONTINUOUS |
-  ES_SYSTEM_REQUIRED)` on Windows, an `IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep)`
-  on macOS, `systemd-inhibit --what=sleep` (a child process held open) on Linux.
+  ES_SYSTEM_REQUIRED)` from a dedicated thread on Windows, `caffeinate -i -w <daemon pid>` (the same
+  PreventUserIdleSystemSleep assertion, held by a child process) on macOS, and `systemd-inhibit --what=sleep` around a
+  shell loop that ends with the daemon (a child process) on Linux.
+- A pass is the unit of work: it scans (when the scan is unfinished), reads pending items from the journal in id
+  order, and runs them on the worker pools. A Waiting, Paused or restarted job starts a new pass from the journal.
+  Folders and symlinks go through the small-file pool, in any order, because every file ensures its parent folder.
+  A job whose remaining items are all conflicts stays Running and idle until they are decided.
 - Pause: workers finish their current chunk, checkpoint, stop. A paused job survives a restart as Paused.
 - Cancel: workers stop, part files of this job are removed, items already Done stay. Moves never undo a deletion.
 
 ## Journal
 
-SQLite (bundled `rusqlite`), WAL, `synchronous=NORMAL`, at `<data dir>/xfer/journal.db` (`%LOCALAPPDATA%\xfer`,
-`~/Library/Application Support/xfer`, `$XDG_DATA_HOME/xfer`). With `NORMAL`, a power loss can drop the last commits:
+SQLite (bundled `rusqlite`), WAL, `synchronous=NORMAL`, at `<data dir>/journal.db` (`%LOCALAPPDATA%\xfer`,
+`~/Library/Application Support/xfer`, `$XDG_DATA_HOME/xfer`, or `XFER_DATA_DIR`). With `NORMAL`, a power loss can drop the last commits:
 the journal then lags the disk, never leads it, and a lagging item is redone safely.
 
 ```sql
@@ -202,6 +260,7 @@ CREATE TABLE items (
   hash BLOB
 );
 CREATE INDEX items_job_state ON items (job_id, state);
+CREATE UNIQUE INDEX items_rel ON items (job_id, root_idx, rel);   -- a rescan after a restart inserts nothing twice
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 ```
 

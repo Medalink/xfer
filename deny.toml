@@ -5,7 +5,12 @@ all-features = true
 
 [advisories]
 # Name each accepted advisory with its reason: { id = "RUSTSEC-YYYY-NNNN", reason = "..." }.
-ignore = []
+ignore = [
+  { id = "RUSTSEC-2026-0370", reason = "zvariant is reached only through zbus 5, a Linux-only dependency of tauri-plugin-single-instance 2.5.5; the Windows and macOS builds never compile it. No 2.x release of the plugin moves to a maintained zbus." },
+  { id = "RUSTSEC-2026-0371", reason = "zbus_names, same path and reason as RUSTSEC-2026-0370." },
+  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive, same path and reason as RUSTSEC-2026-0370." },
+  { id = "RUSTSEC-2024-0370", reason = "proc-macro-error is an unmaintained build-time macro helper under glib-macros 0.18, the GTK 3 stack Tauri 2 uses on Linux; nothing of it runs in xfer, and Tauri 2 has no GTK 4 line." },
+]
 
 [licenses]
 private = { ignore = true } # our own crates are never published to crates.io
@@ -18,6 +23,7 @@ allow = [
   "ISC",
   "Unicode-3.0",
   "Zlib",
+  "0BSD",
   "CC0-1.0",
   "BSL-1.0",
   "MPL-2.0",
@@ -28,8 +34,36 @@ allow = [
 # A second version of a crate costs a second compile. A new duplicate fails the gate: unify it, or add its name below
 # with the reason. Remove a name once it stops matching (cargo deny then reports it as an unmatched skip).
 multiple-versions = "deny"
-skip = []
+skip = [
+  # The windows crates come in four generations because the graph covers every operating system: windows-sys 0.45
+  # (jni 0.21 under tao), 0.52 (ring), 0.61 (xfer-core, interprocess, tokio and most of the graph) and 0.101
+  # (async-io and polling under zbus on Linux); windows and windows-core are one version (0.62), shared with Tauri.
+  "windows-sys", "windows-targets", "windows_aarch64_gnullvm", "windows_aarch64_msvc",
+  "windows_i686_gnu", "windows_i686_msvc", "windows_x86_64_gnu", "windows_x86_64_gnullvm", "windows_x86_64_msvc",
+  # Runtime splits inside Tauri's stack: jni 0.21 (tao, tauri) and 0.22 (rustls-platform-verifier), with thiserror 1 for
+  # 0.21 and 2 for the rest; core-foundation 0.9 (system-configuration) and 0.10 (tao, security-framework); base64 0.21
+  # (swift-rs under tauri-utils) and 0.22 (xfer-core); getrandom 0.2 (ring), 0.3 (tauri) and 0.4 (uuid, tempfile, zip)
+  # with r-efi 5 and 6 under the last two; miniz_oxide 0.8 (png under tauri-codegen) and 0.9 (flate2).
+  "jni", "jni-sys", "thiserror", "thiserror-impl", "core-foundation", "base64", "getrandom", "r-efi", "miniz_oxide",
+  # Hash maps: schemars 0.8 (build-time config schemas of tauri-plugin and tauri-utils) uses indexmap 1 and hashbrown
+  # 0.12, rusqlite's hashlink uses hashbrown 0.15 and foldhash 0.1, the rest of the graph hashbrown 0.17 and foldhash 0.2.
+  "hashbrown", "indexmap",
+  # Build time only: syn 2 (derive_more, phf_macros, schemars_derive, windows-implement) next to syn 3 (serde_derive,
+  # clap_derive), and the two system-deps lines of the gtk-rs and soup3 -sys crates on Linux.
+  "syn",
+  # Tauri's stack held to crates at least 7 days old (the ship deps gate) mixes two lines of its HTML and CSS parsing
+  # (html5ever, markup5ever, cssparser, selectors, servo_arc, dom_query, string_cache, web_atoms, phf), its config
+  # parsing (toml, toml_edit, toml_datetime, serde_spanned, winnow, proc-macro-crate, heck) and its hashing (sha2, digest,
+  # block-buffer, crypto-common, cpufeatures, bit-set, bit-vec, bitflags). They unify when the next weekly deps update
+  # moves the pins forward.
+  "html5ever", "markup5ever", "cssparser", "selectors", "servo_arc", "dom_query", "string_cache",
+  "string_cache_codegen", "web_atoms", "phf", "phf_codegen", "phf_generator", "phf_macros", "phf_shared",
+  "toml", "toml_edit", "toml_datetime", "serde_spanned", "winnow", "proc-macro-crate", "heck",
+  "sha2", "digest", "block-buffer", "crypto-common", "cpufeatures", "bit-set", "bit-vec", "bitflags",
+]
 
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+# fleet-updater is the fleet's shared update channel, pinned by tag in app/Cargo.toml.
+allow-git = ["https://github.com/Medalink/fleet-kit"]

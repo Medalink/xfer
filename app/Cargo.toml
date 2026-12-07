@@ -1,0 +1,28 @@
+[package]
+name = "xfer-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "xfer desktop app"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = "2.7"
+
+[dependencies]
+fleet-updater = { git = "https://github.com/Medalink/fleet-kit", tag = "fleet-updater-v0.1.0" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2.12", features = ["tray-icon"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2.14.1"
+xfer-core = { path = "../crates/xfer-core" }
+xfer-integrate = { path = "../crates/xfer-integrate" }
+
+[lints]
+workspace = true

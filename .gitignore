@@ -4,3 +4,8 @@ node_modules/
 /ui/dist/
 /app/gen/
 /dist/
+
+# ui
+/ui/node_modules/
+/app/binaries/
+/release.local.json
