@@ -168,7 +168,8 @@ keeps its conflicts. The rule compares size and time only, so a job with `Verify
   item's own name, so a KeepBoth decision keeps a finished part). Every 2 GiB
   or 30 s, flush the data (`sync_data` / `FlushFileBuffers`) and then persist `bytes_done`. The watermark is never
   ahead of durable data. On resume, a part file shorter than the watermark restarts the file at 0; a longer one is
-  truncated to the watermark and continued. At the end: flush, set mtime, then rename into place without replacing
+  truncated to the watermark and continued. A restart at 0 on resume queues `bytes_done = 0` for the next journal commit,
+  so a damaged part file does not leave a stale watermark ahead of what was rewritten. At the end: flush, set mtime, then rename into place without replacing
   (`MoveFileExW` without `MOVEFILE_REPLACE_EXISTING`, `renameat2(RENAME_NOREPLACE)` on Linux with a check-then-rename
   fallback where the filesystem rejects the flag, `renamex_np(RENAME_EXCL)` on macOS). With `Verify::Hash` the part file
   is hashed against the source before the rename (state Verifying), so a bad copy never appears under the final name.
@@ -297,3 +298,18 @@ CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 Paths are stored as bytes: the raw `OsStr` bytes on Unix, and on Windows the UTF-16 units as little-endian bytes, so
 ill-formed names round-trip. Item state changes are batched and committed every 100 ms by one writer thread; job
 counters are updated in the same transaction. Nothing outside `crates/xfer-core/src/journal.rs` runs SQL.
+
+## Verification
+
+- **Runtime invariants** (`crates/xfer-core/src/invariant.rs`): `check_invariant!(cond, "code", ...)` runs in debug and
+  release builds, never panics, and writes `INVARIANT_VIOLATION {"code", "at", "detail"}` to the daemon log. It guards
+  the journal's progress deltas, watermark and resume order, the worker's item states, the
+  engine's one-pass-per-job rule, and the finished-job counters.
+- **Simulation** (`cargo run -q -p xfer-core --example xfer_sim`): the real engine over seeded trees with pause,
+  cancel, crash with damaged part files, resume, and every conflict policy. A failure prints `--seed <S>`. `golden`
+  decodes and round-trips `crates/xfer-core/golden/resume_journal.json` through the journal; `diff` compares a copy
+  with an independent walk and hash of the source.
+- **State machine** (`specs/transfer_resume.qnt`): job, item, watermark and overwrite-decision rules with the
+  invariants `noSilentDataLoss`, `noUnpromptedOverwrite`, `idempotentResume`, `completedMatchesSource`,
+  `watermarkDurable` and `boundsInv`. Check with
+  `quint typecheck` and `quint run --max-samples=2000 --max-steps=80 --invariant=safetyInv specs/transfer_resume.qnt`.

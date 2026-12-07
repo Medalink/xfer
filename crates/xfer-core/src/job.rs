@@ -514,6 +514,13 @@ fn pass(
     if let Some(outcome) = finished {
         finalize(&ctx);
         if let Ok(counters) = shared.journal.recount(spec.id) {
+            crate::check_invariant!(
+                counters.files_done + counters.files_failed == counters.files_total
+                    && counters.bytes_done <= counters.bytes_total,
+                "job.finished_counters_unbalanced",
+                "job {}: {counters:?}",
+                spec.id
+            );
             shared.journal.set_counters(spec.id, counters);
         }
         return outcome;

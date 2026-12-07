@@ -1,0 +1,187 @@
+{
+  "version": 1,
+  "jobs": [
+    {
+      "kind": "copy",
+      "dest": "/vol/out",
+      "identity": { "type": "unix", "dev": 2049, "fstype": 61267 },
+      "state": { "type": "running" },
+      "options": { "verify": "hash", "onConflict": null, "skipIdentical": true },
+      "createdAt": 1700000000000,
+      "finishedAt": null,
+      "scanDone": true,
+      "roots": ["/srv/in/photos", "/srv/in/notes.txt"],
+      "items": [
+        { "rootIdx": 0, "rel": "photos", "kind": "dir", "size": 0, "mtimeNs": 1700000000000000000, "state": "done", "bytesDone": 0, "destRel": null, "decision": null, "attempts": 0, "error": null, "hash": null },
+        { "rootIdx": 0, "rel": "photos/ünï cödé.raw", "kind": "file", "size": 33554433, "mtimeNs": 1700000001000000001, "state": "copying", "bytesDone": 16777216, "destRel": null, "decision": null, "attempts": 1, "error": null, "hash": null },
+        { "rootIdx": 0, "rel": "photos/a.jpg", "kind": "file", "size": 4096, "mtimeNs": 1700000002000000002, "state": "done", "bytesDone": 4096, "destRel": null, "decision": null, "attempts": 0, "error": null, "hash": "00112233445566778899aabbccddeeff" },
+        { "rootIdx": 0, "rel": "photos/b.jpg", "kind": "file", "size": 2048, "mtimeNs": 1700000003000000003, "state": "conflict", "bytesDone": 0, "destRel": null, "decision": null, "attempts": 0, "error": null, "hash": null },
+        { "rootIdx": 0, "rel": "photos/c.jpg", "kind": "file", "size": 1024, "mtimeNs": 1700000004000000004, "state": "pending", "bytesDone": 0, "destRel": null, "decision": null, "attempts": 0, "error": null, "hash": null },
+        { "rootIdx": 0, "rel": "photos/d.jpg", "kind": "file", "size": 512, "mtimeNs": 1700000005000000005, "state": "failed", "bytesDone": 0, "destRel": null, "decision": null, "attempts": 3, "error": "source: access denied", "hash": null },
+        { "rootIdx": 1, "rel": "notes.txt", "kind": "file", "size": 100, "mtimeNs": 1700000006000000006, "state": "skipped", "bytesDone": 0, "destRel": null, "decision": null, "attempts": 0, "error": "already at the destination", "hash": null },
+        { "rootIdx": 0, "rel": "photos/e.jpg", "kind": "file", "size": 700, "mtimeNs": 1700000007000000007, "state": "verifying", "bytesDone": 700, "destRel": null, "decision": null, "attempts": 0, "error": null, "hash": "ffeeddccbbaa99887766554433221100" },
+        { "rootIdx": 0, "rel": "photos/日本語.png", "kind": "file", "size": 300, "mtimeNs": 1700000008000000008, "state": "source_deleted", "bytesDone": 300, "destRel": null, "decision": null, "attempts": 0, "error": null, "hash": "0123456789abcdef0123456789abcdef" },
+        { "rootIdx": 0, "rel": "photos/link", "kind": "symlink", "size": 0, "mtimeNs": 1700000009000000009, "state": "done", "bytesDone": 0, "destRel": null, "decision": null, "attempts": 0, "error": null, "hash": null }
+      ],
+      "expect": {
+        "counters": { "filesTotal": 9, "bytesTotal": 33563213, "filesDone": 4, "bytesDone": 4496, "filesFailed": 1, "conflicts": 1 },
+        "resume": ["photos/ünï cödé.raw", "photos/c.jpg", "photos/e.jpg"]
+      }
+    },
+    {
+      "kind": "move",
+      "dest": "D:\\out",
+      "identity": { "type": "windows", "root": "D:\\", "serial": 3405691582 },
+      "state": { "type": "done_with_errors" },
+      "options": { "verify": "hash", "onConflict": "keep_both", "skipIdentical": false },
+      "createdAt": 1700000100000,
+      "finishedAt": 1700000160000,
+      "scanDone": true,
+      "roots": ["D:\\in\\docs"],
+      "items": [
+        { "rootIdx": 0, "rel": "docs", "kind": "dir", "size": 0, "mtimeNs": 1700000010000000010, "state": "done", "bytesDone": 0, "destRel": null, "decision": null, "attempts": 0, "error": null, "hash": null },
+        { "rootIdx": 0, "rel": "docs/report.pdf", "kind": "file", "size": 100000, "mtimeNs": 1700000011000000011, "state": "done", "bytesDone": 100000, "destRel": "docs/report (2).pdf", "decision": "keep_both", "attempts": 0, "error": null, "hash": "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf" },
+        { "rootIdx": 0, "rel": "docs/old.doc", "kind": "file", "size": 5000, "mtimeNs": 1700000012000000012, "state": "failed", "bytesDone": 0, "destRel": null, "decision": "overwrite", "attempts": 3, "error": "the destination ran out of space", "hash": null },
+        { "rootIdx": 0, "rel": "docs/x.bin", "kind": "file", "size": 250, "mtimeNs": 1700000013000000013, "state": "skipped", "bytesDone": 0, "destRel": null, "decision": "skip", "attempts": 0, "error": "skipped by decision", "hash": null },
+        { "rootIdx": 0, "rel": "docs/y.bin", "kind": "file", "size": 125, "mtimeNs": 1700000014000000014, "state": "done", "bytesDone": 125, "destRel": null, "decision": "overwrite_if_newer", "attempts": 1, "error": null, "hash": "00000000000000000000000000000001" }
+      ],
+      "expect": {
+        "counters": { "filesTotal": 4, "bytesTotal": 105375, "filesDone": 3, "bytesDone": 100375, "filesFailed": 1, "conflicts": 0 },
+        "resume": []
+      }
+    },
+    {
+      "kind": "copy",
+      "dest": "/vol/out",
+      "identity": { "type": "unix", "dev": 2049, "fstype": 61267 },
+      "state": { "type": "queued" },
+      "options": { "verify": "size", "onConflict": "overwrite_if_newer" },
+      "optionsRewritten": { "verify": "size", "onConflict": "overwrite_if_newer", "skipIdentical": true },
+      "createdAt": 1700000200000,
+      "finishedAt": null,
+      "scanDone": false,
+      "roots": ["/srv/in/queued"],
+      "items": [],
+      "expect": {
+        "counters": { "filesTotal": 0, "bytesTotal": 0, "filesDone": 0, "bytesDone": 0, "filesFailed": 0, "conflicts": 0 },
+        "resume": []
+      }
+    },
+    {
+      "kind": "copy",
+      "dest": "/vol/out",
+      "identity": { "type": "unix", "dev": 2049, "fstype": 61267 },
+      "state": { "type": "paused" },
+      "options": { "verify": "size", "onConflict": "overwrite", "skipIdentical": true },
+      "createdAt": 1700000300000,
+      "finishedAt": null,
+      "scanDone": true,
+      "roots": ["/srv/in/paused"],
+      "items": [
+        { "rootIdx": 0, "rel": "paused/big.iso", "kind": "file", "size": 5368709120, "mtimeNs": 1700000015000000015, "state": "copying", "bytesDone": 2147483648, "destRel": null, "decision": "overwrite", "attempts": 0, "error": null, "hash": null }
+      ],
+      "expect": {
+        "counters": { "filesTotal": 1, "bytesTotal": 5368709120, "filesDone": 0, "bytesDone": 0, "filesFailed": 0, "conflicts": 0 },
+        "resume": ["paused/big.iso"]
+      }
+    },
+    {
+      "kind": "copy",
+      "dest": "/vol/out",
+      "identity": { "type": "unix", "dev": 2049, "fstype": 61267 },
+      "state": { "type": "waiting", "reason": "disk_full", "since": 1700000400000, "retryAt": 1700000404000 },
+      "options": { "verify": "hash", "onConflict": "skip", "skipIdentical": true },
+      "createdAt": 1700000400000,
+      "finishedAt": null,
+      "scanDone": true,
+      "roots": ["/srv/in/full"],
+      "items": [
+        { "rootIdx": 0, "rel": "full/last.bin", "kind": "file", "size": 9000000, "mtimeNs": 1700000016000000016, "state": "pending", "bytesDone": 0, "destRel": null, "decision": null, "attempts": 2, "error": null, "hash": null }
+      ],
+      "expect": {
+        "counters": { "filesTotal": 1, "bytesTotal": 9000000, "filesDone": 0, "bytesDone": 0, "filesFailed": 0, "conflicts": 0 },
+        "resume": ["full/last.bin"]
+      }
+    },
+    {
+      "kind": "copy",
+      "dest": "/vol/out",
+      "identity": { "type": "unix", "dev": 2049, "fstype": 61267 },
+      "state": { "type": "waiting", "reason": "destination_unreachable", "since": 1700000500000, "retryAt": 1700000501000 },
+      "options": { "verify": "size", "onConflict": null, "skipIdentical": true },
+      "createdAt": 1700000500000,
+      "finishedAt": null,
+      "scanDone": false,
+      "roots": ["/srv/in/a"],
+      "items": [],
+      "expect": {
+        "counters": { "filesTotal": 0, "bytesTotal": 0, "filesDone": 0, "bytesDone": 0, "filesFailed": 0, "conflicts": 0 },
+        "resume": []
+      }
+    },
+    {
+      "kind": "copy",
+      "dest": "/vol/out",
+      "identity": { "type": "unix", "dev": 2049, "fstype": 61267 },
+      "state": { "type": "waiting", "reason": "source_unreachable", "since": 1700000600000, "retryAt": 1700000602000 },
+      "options": { "verify": "size", "onConflict": null, "skipIdentical": true },
+      "createdAt": 1700000600000,
+      "finishedAt": null,
+      "scanDone": false,
+      "roots": ["/srv/in/b"],
+      "items": [],
+      "expect": {
+        "counters": { "filesTotal": 0, "bytesTotal": 0, "filesDone": 0, "bytesDone": 0, "filesFailed": 0, "conflicts": 0 },
+        "resume": []
+      }
+    },
+    {
+      "kind": "copy",
+      "dest": "/vol/out",
+      "identity": { "type": "unix", "dev": 2049, "fstype": 61267 },
+      "state": { "type": "waiting", "reason": "destination_changed", "since": 1700000700000, "retryAt": 1700000708000 },
+      "options": { "verify": "size", "onConflict": null, "skipIdentical": true },
+      "createdAt": 1700000700000,
+      "finishedAt": null,
+      "scanDone": false,
+      "roots": ["/srv/in/c"],
+      "items": [],
+      "expect": {
+        "counters": { "filesTotal": 0, "bytesTotal": 0, "filesDone": 0, "bytesDone": 0, "filesFailed": 0, "conflicts": 0 },
+        "resume": []
+      }
+    },
+    {
+      "kind": "copy",
+      "dest": "/vol/out",
+      "identity": { "type": "unix", "dev": 2049, "fstype": 61267 },
+      "state": { "type": "done" },
+      "options": { "verify": "size", "onConflict": null, "skipIdentical": true },
+      "createdAt": 1700000800000,
+      "finishedAt": 1700000801000,
+      "scanDone": true,
+      "roots": ["/srv/in/d"],
+      "items": [],
+      "expect": {
+        "counters": { "filesTotal": 0, "bytesTotal": 0, "filesDone": 0, "bytesDone": 0, "filesFailed": 0, "conflicts": 0 },
+        "resume": []
+      }
+    },
+    {
+      "kind": "copy",
+      "dest": "/vol/out",
+      "identity": { "type": "unix", "dev": 2049, "fstype": 61267 },
+      "state": { "type": "cancelled" },
+      "options": { "verify": "size", "onConflict": null, "skipIdentical": true },
+      "createdAt": 1700000900000,
+      "finishedAt": 1700000901000,
+      "scanDone": true,
+      "roots": ["/srv/in/e"],
+      "items": [],
+      "expect": {
+        "counters": { "filesTotal": 0, "bytesTotal": 0, "filesDone": 0, "bytesDone": 0, "filesFailed": 0, "conflicts": 0 },
+        "resume": []
+      }
+    }
+  ]
+}

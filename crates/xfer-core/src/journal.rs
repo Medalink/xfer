@@ -292,9 +292,16 @@ impl Journal {
              WHERE job_id = ?1 AND id > ?2 AND state IN ('pending', 'copying', 'verifying')
              ORDER BY id LIMIT ?3"
         ))?;
-        Ok(stmt
+        let items = stmt
             .query_map(params![job.0, after.0, limit], item_from_row)?
-            .collect::<Result<Vec<_>, _>>()?)
+            .collect::<Result<Vec<_>, _>>()?;
+        crate::check_invariant!(
+            items.first().is_none_or(|first| first.id > after)
+                && items.windows(2).all(|pair| pair[0].id < pair[1].id),
+            "journal.next_items_order",
+            "job {job} after item {after}"
+        );
+        Ok(items)
     }
 
     pub fn item(&self, id: ItemId) -> JournalResult<Option<Item>> {
@@ -514,6 +521,22 @@ fn apply(tx: &rusqlite::Transaction<'_>, op: Op) -> Reply {
         Op::AddJob(job, reply) => Reply::Job(reply, add_job(tx, &job)),
         Op::InsertItems(job, items, reply) => Reply::Items(reply, insert_items(tx, job, items)),
         Op::WriteItem(item, delta) => {
+            crate::check_invariant!(
+                delta.files_done >= 0 && delta.bytes_done >= 0 && delta.files_failed >= 0,
+                "journal.negative_progress_delta",
+                "job {} item {}: {delta:?}",
+                item.job,
+                item.id
+            );
+            crate::check_invariant!(
+                item.kind == ItemKind::Dir || item.bytes_done <= item.size,
+                "journal.watermark_beyond_size",
+                "job {} item {}: {} of {} bytes",
+                item.job,
+                item.id,
+                item.bytes_done,
+                item.size
+            );
             log_failure("write item", write_item(tx, &item, delta));
             Reply::None
         }

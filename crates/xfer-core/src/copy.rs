@@ -285,6 +285,13 @@ pub fn copy_large_data(args: &LargeArgs<'_>) -> Result<LargeData, CopyError> {
         return Err(CopyError::SourceChanged);
     }
     let (mut out, resumed_from) = open_part(args.part, args.resume).map_err(CopyError::dest)?;
+    crate::check_invariant!(
+        args.resume <= args.size && (resumed_from == 0 || resumed_from == args.resume),
+        "copy.resume_offset",
+        "resume {} of {} bytes continued from {resumed_from}",
+        args.resume,
+        args.size
+    );
     if args.resume > 0 {
         args.hooks.resumed(args.resume, resumed_from);
     }

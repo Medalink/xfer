@@ -166,6 +166,15 @@ impl Hooks for ItemHooks<'_> {
             active.fetch_add(from, Ordering::Relaxed);
         }
         let item = &self.template;
+        if from < watermark {
+            let mut restarted = item.clone();
+            restarted.state = ItemState::Copying;
+            restarted.bytes_done = from;
+            self.ctx
+                .shared
+                .journal
+                .write_item(&restarted, Delta::default());
+        }
         log::line(&format!(
             "job {} item {} {}: watermark {watermark}, continued from byte {from}",
             item.job,
@@ -175,6 +184,13 @@ impl Hooks for ItemHooks<'_> {
     }
 
     fn checkpoint(&self, watermark: u64) {
+        crate::check_invariant!(
+            watermark <= self.template.size,
+            "worker.checkpoint_beyond_size",
+            "item {}: watermark {watermark} of {} bytes",
+            self.template.id,
+            self.template.size
+        );
         let mut item = self.template.clone();
         item.state = ItemState::Copying;
         item.bytes_done = watermark;
@@ -239,6 +255,16 @@ fn check_names(ctx: &PassCtx, item: &Item) -> Result<(), CopyError> {
 }
 
 fn attempt(ctx: &PassCtx, item: &mut Item) -> Result<Step, CopyError> {
+    crate::check_invariant!(
+        matches!(
+            item.state,
+            ItemState::Pending | ItemState::Copying | ItemState::Verifying
+        ),
+        "worker.attempt_on_inactive_item",
+        "item {} is {}",
+        item.id,
+        item.state.as_str()
+    );
     check_names(ctx, item)?;
     let src = source_path(&ctx.spec.roots[item.root_idx as usize], &item.rel);
     let dst = dest_path(&ctx.spec.dest, item);
@@ -673,6 +699,14 @@ fn complete(ctx: &PassCtx, item: &mut Item, step: Step) {
             item.state = started
                 .and_then(|s| s.on(ItemEvent::Complete))
                 .unwrap_or(ItemState::Done);
+            crate::check_invariant!(
+                item.kind != ItemKind::File || item.bytes_done == item.size,
+                "worker.done_without_all_bytes",
+                "item {}: {} of {} bytes",
+                item.id,
+                item.bytes_done,
+                item.size
+            );
             if ctx.spec.kind == JobKind::Move && item.kind != ItemKind::Dir {
                 let src = source_path(&ctx.spec.roots[item.root_idx as usize], &item.rel);
                 match fs::remove_file(&src) {

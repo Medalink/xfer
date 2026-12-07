@@ -4,6 +4,7 @@ pub mod engine;
 pub mod error;
 pub mod identity;
 pub mod inhibit;
+pub mod invariant;
 pub mod job;
 pub mod journal;
 pub mod limit;

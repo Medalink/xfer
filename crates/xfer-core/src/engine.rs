@@ -169,6 +169,13 @@ impl Entry {
         if finished_at.is_some() {
             self.finished_at = finished_at;
         }
+        crate::check_invariant!(
+            !self.state.is_finished() || self.finished_at.is_some(),
+            "engine.finished_job_without_timestamp",
+            "job {} is {}",
+            self.id,
+            self.state.name()
+        );
         shared
             .journal
             .set_job_state(self.id, self.state, finished_at);
@@ -199,6 +206,12 @@ impl Entry {
     }
 
     fn launch(&mut self, shared: &Arc<Shared>) {
+        crate::check_invariant!(
+            self.run.is_none(),
+            "engine.second_pass_for_job",
+            "job {} already has a pass running",
+            self.id
+        );
         let settings = *lock(&shared.settings);
         let spec = Arc::new(self.spec(&settings));
         let run = Arc::new(JobRun::new());
