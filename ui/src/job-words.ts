@@ -90,8 +90,25 @@ export type JobAction =
     | 'retry_failed'
     | 'remove';
 
-/** The actions a row offers, in display order. */
-export function actionsFor(job: JobSummary): JobAction[] {
+export function chartShowsFor(job: JobSummary, hasHistory: boolean): boolean {
+    switch (job.state.type) {
+        case 'running':
+            return true;
+        case 'paused':
+        case 'waiting':
+            return hasHistory;
+        default:
+            return false;
+    }
+}
+
+/** Whether the job can still act on a decision about a conflict: not once it is finished or cancelled. */
+export function acceptsDecisions(job: JobSummary): boolean {
+    return job.conflicts > 0 && !isFinished(job.state);
+}
+
+/** The actions a row offers, in display order. Pause and Resume move to the chart's header while it is shown. */
+export function actionsFor(job: JobSummary, chartShown: boolean): JobAction[] {
     const actions: JobAction[] = [];
 
     switch (job.state.type) {
@@ -118,7 +135,9 @@ export function actionsFor(job: JobSummary): JobAction[] {
         actions.unshift('retry_failed');
     }
 
-    return actions;
+    return chartShown
+        ? actions.filter((action) => action !== 'pause' && action !== 'resume')
+        : actions;
 }
 
 export function canPause(job: JobSummary): boolean {

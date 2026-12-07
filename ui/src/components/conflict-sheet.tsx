@@ -21,10 +21,12 @@ import {
 } from '../format';
 import type { Decision, ItemFilter, JobSummary } from '../protocol';
 import { usePorts } from '../ports-context';
+import { DECISION_TIPS } from '../tips';
 import { useGuard } from '../use-guard';
 import { useLatest } from '../use-held';
 import { useItems } from '../use-items';
 import { Swap } from './swap';
+import { Tip } from './tip';
 
 const CONFLICTS: ItemFilter = { type: 'conflicts' };
 
@@ -178,13 +180,17 @@ export function ConflictSheet({ job, onClose }: ConflictSheetProps) {
                     )}
                     <div className="conflict-choices">
                         {CHOICES.map(({ decision, label }) => (
-                            <Button
+                            <Tip
                                 key={decision.type}
-                                disabled={item === undefined}
-                                onClick={() => choose(decision)}
+                                text={DECISION_TIPS[decision.type]}
                             >
-                                {label}
-                            </Button>
+                                <Button
+                                    disabled={item === undefined}
+                                    onClick={() => choose(decision)}
+                                >
+                                    {label}
+                                </Button>
+                            </Tip>
                         ))}
                     </div>
                 </div>

@@ -15,8 +15,10 @@ import {
 import { baseName, folderOf, plural, shortenPath } from '../format';
 import type { DroppedPaths, TransferKind } from '../ports';
 import { usePorts } from '../ports-context';
+import { TIPS } from '../tips';
 import { useGuard } from '../use-guard';
 import { useLatest } from '../use-held';
+import { Tip } from './tip';
 
 const SHOWN_PATHS = 4;
 
@@ -136,16 +138,20 @@ function DropForm({
                             </li>
                         )}
                     </ul>
-                    <SegmentedControl
-                        label="Action"
-                        value={kind}
-                        onValueChange={(value) =>
-                            setKind(value === 'move' ? 'move' : 'copy')
-                        }
-                    >
-                        <Segment value="copy">Copy</Segment>
-                        <Segment value="move">Move</Segment>
-                    </SegmentedControl>
+                    <Tip text={TIPS.transferKind}>
+                        <div>
+                            <SegmentedControl
+                                label="Action"
+                                value={kind}
+                                onValueChange={(value) =>
+                                    setKind(value === 'move' ? 'move' : 'copy')
+                                }
+                            >
+                                <Segment value="copy">Copy</Segment>
+                                <Segment value="move">Move</Segment>
+                            </SegmentedControl>
+                        </div>
+                    </Tip>
                     {recent.length > 0 && (
                         <RadioGroup
                             label="Destination"
@@ -163,22 +169,28 @@ function DropForm({
                         </RadioGroup>
                     )}
                     <div>
-                        <Button size="sm" onClick={choose}>
-                            <Icon name="plus" />
-                            Choose folder
-                        </Button>
+                        <Tip text={TIPS.chooseFolder}>
+                            <Button size="sm" onClick={choose}>
+                                <Icon name="plus" />
+                                Choose folder
+                            </Button>
+                        </Tip>
                     </div>
                 </div>
             </DialogBody>
             <DialogFooter>
-                <Button onClick={onClose}>Cancel</Button>
-                <Button
-                    variant="primary"
-                    disabled={dest === null}
-                    onClick={start}
-                >
-                    {kind === 'move' ? 'Move here' : 'Copy here'}
-                </Button>
+                <Tip text={TIPS.closePrompt}>
+                    <Button onClick={onClose}>Cancel</Button>
+                </Tip>
+                <Tip text={kind === 'move' ? TIPS.startMove : TIPS.startCopy}>
+                    <Button
+                        variant="primary"
+                        disabled={dest === null}
+                        onClick={start}
+                    >
+                        {kind === 'move' ? 'Move here' : 'Copy here'}
+                    </Button>
+                </Tip>
             </DialogFooter>
         </>
     );

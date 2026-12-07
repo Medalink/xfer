@@ -16,13 +16,32 @@ ports. ESLint enforces both.
 
 - **Transfers** (the window): one row per job, newest first. A row has the action and what is moving (`Copy`, `3 items`),
   the destination on its own line (`E:\…\share\Movies`, the middle of a long path shortened and the full path in the
-  tooltip), the progress as a large percentage over a full-width bar, the state in words with its status dot ("Waiting
-  for the destination, retrying in 12 s"), bytes done of total, the rate, the ETA and files done of total in tabular
-  numbers, and its actions. A job that has not started says "Not started". The first action is the default button,
-  the others are ghost buttons: Pause or Resume, Cancel, Retry now (Waiting), Retry failed, Start now (Queued),
-  Remove (finished). "Resolve N conflicts" sits beside Show details. Expanding a row shows the files in flight with
-  their own bars, then Conflicts and Failed lists, then a summary (from, to, started, finished). Pause all and Resume
-  all sit in the header. With no jobs the window is a dashed drop zone headed "Drop files or folders here".
+  tooltip), the progress as a large percentage, the speed chart while the job runs or is paused, the state in words with
+  its status dot ("Waiting for the destination, retrying in 12 s"), a row of figures (Speed, Copied, Left, Files), and
+  its actions. A job that has not started shows "–" for its figures. The first action is the default button, the
+  others are ghost buttons: Cancel, Retry now (Waiting), Retry failed, Start now (Queued), Remove from list
+  (finished). Pause and Resume sit in the chart's header while the chart shows, and in the action row otherwise.
+  "Resolve N conflicts" sits beside Show details while the job can still act on a decision: not on a finished or
+  cancelled job. Expanding a row shows the files in flight with their own bars, then Conflicts and Failed lists, then a
+  summary (from, to, started, finished). Pause all and Resume all sit in the header. With no jobs the window is a
+  dashed drop zone headed "Drop files or folders here".
+- **Speed chart**: signal-design's `createChart` with the `core` preset, five minutes wide, fed by the daemon's `io`
+  sample (`docs/spec/ipc.md`). The top panel plots Read (source) and Write (destination) in MB/s, or GB/s once the
+  window's peak reaches 1 GB/s, with a live edge and a value tag at the right. The lower panel, "Disk pressure", plots
+  the milliseconds a read and a write operation took, with the write's quickest-to-slowest band, so a slow NAS or a slow
+  source disk shows as a latency that climbs while the speed falls. New samples enter at the right, so the line fills
+  the width from right to left over five minutes. The webview keeps the last five minutes of every job's samples while
+  it is open (`ui/src/io-history.ts`); a window opened mid-transfer starts with an empty chart and fills from there. A
+  stretch where the job paused, waited, or had nothing to copy but conflicts is a gap in the line, never zeros. The chart
+  shows for running, paused and waiting jobs and is gone for queued, finished and cancelled ones.
+- **Figures**: Speed (the daemon's `rate`, with a sparkline of the last five minutes, green while it rises), Copied
+  (bytes done of total, with its sparkline), Left (the ETA, with its sparkline) and Files (done of total, with the
+  failed count). Finished and cancelled jobs show Copied and Files only. The sparklines are signal-design's `sd-spark`,
+  drawn by its `drawSpark`.
+- **Tooltips**: every action button explains what it does in one line through signal-design's `Tooltip` (400 ms delay).
+  The texts live in `ui/src/tips.ts` and follow `docs/spec/engine.md`: Remove says it only removes the entry and touches
+  no files; each conflict choice says what happens to the file at the destination; Move says it deletes each source
+  file after its copy is verified.
 - **Conflict sheet**: opens when a conflict arrives and the window is focused, or from the row. It shows the file name
   with its folder, "Already there" and "Incoming" side by side (size, date, time, the newer one marked), and Keep both,
   Overwrite, Skip, Newer wins, with "Do this for the other N conflicts" just above them. Nothing at the destination
@@ -37,13 +56,15 @@ ports. ESLint enforces both.
 ## Motion and theme
 
 signal-design's tokens only: no local colours, radii, shadows or gradients (`ui/scripts/check-signal.mjs`, run by
-`pnpm lint`). The progress bar glides: it eases toward each 10 Hz update on the `move` token, never moves backwards
-(a total that grows while scanning or a retry snaps it back), and idles when it has arrived. A row enters from above on
-`enter` and leaves on `exit`; its neighbours slide to their new places on `move`. Expanding a row animates its height
-on `move`. A state or action set that changes in place (Running, Paused, Done) cross-fades on `fast`. The conflict and
-settings sheets arrive from the right and the drop zone and prompt fade in on `enter`; each leaves on `exit`. The rate,
-ETA and byte columns have fixed widths and tabular numbers, so updates move nothing. `prefers-reduced-motion` turns all
-of it off; the content and state changes stay.
+`pnpm lint`). The chart's colours come from signal-design's chart tokens (`data-chart-theme="mono"`). The chart drifts
+left with the clock twice a second and takes a new sample every second; with `prefers-reduced-motion` it only moves
+when a sample arrives. The per-file bars in the details glide: they ease toward each 10 Hz update on the `move` token,
+never move backwards (a total that grows while scanning or a retry snaps it back), and idle when they have arrived. A
+row enters from above on `enter` and leaves on `exit`; its neighbours slide to their new places on `move`. Expanding a
+row, and the chart appearing or going, animate the height on `move`. A state or action set that changes in place
+(Running, Paused, Done) cross-fades on `fast`. The conflict and settings sheets arrive from the right and the drop zone
+and prompt fade in on `enter`; each leaves on `exit`. The figures are tabular numbers in equal columns, so updates
+move nothing. `prefers-reduced-motion` turns all of it off; the content and state changes stay.
 
 ## Window and tray
 

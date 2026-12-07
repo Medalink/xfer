@@ -1,10 +1,13 @@
 import { Button } from 'signal-design/react';
 
 import { baseName, formatBytes, formatDate, plural } from '../format';
+import { acceptsDecisions } from '../job-words';
 import type { ItemFilter, JobSummary } from '../protocol';
 import { usePorts } from '../ports-context';
+import { TIPS } from '../tips';
 import { useItems } from '../use-items';
 import { ProgressBar } from './progress-bar';
+import { Tip } from './tip';
 
 const CONFLICTS: ItemFilter = { type: 'conflicts' };
 const FAILED: ItemFilter = { type: 'failed' };
@@ -83,11 +86,15 @@ export function JobDetails({ job, onReview }: JobDetailsProps) {
                             and {conflicts.total - conflicts.items.length} more
                         </p>
                     )}
-                    <div>
-                        <Button size="sm" onClick={onReview}>
-                            Review conflicts
-                        </Button>
-                    </div>
+                    {acceptsDecisions(job) && (
+                        <div>
+                            <Tip text={TIPS.resolve}>
+                                <Button size="sm" onClick={onReview}>
+                                    Review conflicts
+                                </Button>
+                            </Tip>
+                        </div>
+                    )}
                 </section>
             )}
             {job.filesFailed > 0 && (

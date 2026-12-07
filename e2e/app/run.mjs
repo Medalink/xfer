@@ -138,7 +138,7 @@ async function main() {
 
     check("Pause clicked", await rowClick(page, "movies", "Pause"));
     await page.until(`document.body.innerText.includes("Paused")`, "the paused state", 10000);
-    const readStats = () => page.evaluate(`document.querySelector(".job-stats")?.innerText ?? ""`);
+    const readStats = () => page.evaluate(`document.querySelector(".job-figures")?.innerText ?? ""`);
     let pausedBytes = await readStats();
     for (let settled = 0; settled < 3; ) {
       await sleep(400);
@@ -148,7 +148,7 @@ async function main() {
     }
     await page.screenshot(path.join(shots, "02-paused.png"));
     await sleep(2500);
-    const stillBytes = await page.evaluate(`document.querySelector(".job-stats")?.innerText ?? ""`);
+    const stillBytes = await page.evaluate(`document.querySelector(".job-figures")?.innerText ?? ""`);
     check("nothing moves while paused", pausedBytes === stillBytes, pausedBytes.replace(/\s+/g, " "));
 
     check("Resume clicked", await rowClick(page, "movies", "Resume"));
@@ -164,7 +164,7 @@ async function main() {
     await page.screenshot(path.join(shots, "03b-cancelled.png"));
 
     const first = cli("copy", path.join(src, "conf"), path.join(dest, "docs"));
-    const copied = await page.until(`/12 files of 12/.test(document.body.innerText)`, "the first copy of conf finishing", 30000);
+    const copied = await page.until(`/\\b12 of 12\\b/.test(document.body.innerText)`, "the first copy of conf finishing", 30000);
     for (let i = 0; i < 12; i += 1) {
       fs.writeFileSync(path.join(dest, "docs", "conf", `c${i}.txt`), `edited at the destination ${i}\n`);
     }

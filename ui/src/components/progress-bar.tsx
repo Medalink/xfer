@@ -7,7 +7,6 @@ interface ProgressBarProps {
     label: string;
     done: number;
     total: number;
-    tone?: 'success' | 'danger' | 'warning' | undefined;
     unknown?: boolean | undefined;
     thin?: boolean | undefined;
 }
@@ -18,7 +17,6 @@ export function ProgressBar({
     label,
     done,
     total,
-    tone,
     unknown = false,
     thin = false,
 }: ProgressBarProps) {
@@ -81,7 +79,6 @@ export function ProgressBar({
             ref={track}
             className="sd-progress job-track"
             data-thin={thin ? '' : undefined}
-            data-tone={tone}
             data-state={unknown ? 'indeterminate' : undefined}
             role="progressbar"
             aria-label={label}

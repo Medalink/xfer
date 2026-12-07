@@ -7,12 +7,14 @@ import { DropPrompt } from './components/drop-prompt';
 import { DropZone } from './components/drop-zone';
 import { JobRow } from './components/job-row';
 import { SettingsSheet } from './components/settings-sheet';
+import { Tip } from './components/tip';
 import { UpdateBanner } from './components/update-banner';
 import { canPause, canResume } from './job-words';
 import { motionMs } from './motion';
 import type { DroppedPaths, Ports } from './ports';
 import { PortsProvider, usePorts } from './ports-context';
 import type { JobId, JobSummary } from './protocol';
+import { TIPS } from './tips';
 import { useFlip } from './use-flip';
 import { useGuard } from './use-guard';
 import { useLeaving } from './use-leaving';
@@ -43,7 +45,7 @@ function Transfers() {
             setReviewId((current) => current ?? arrival.job);
         }
     }, []);
-    const { connected, jobs } = useTransfers(xfer, onConflict);
+    const { connected, jobs, history } = useTransfers(xfer, onConflict);
     const rows = useLeaving(jobs, newestFirst, motionMs('--sd-motion-exit'));
 
     useFlip(list, rows.map(({ item }) => item.id).join());
@@ -76,27 +78,33 @@ function Transfers() {
                 <h1 className="app-title">Transfers</h1>
                 {connected && (
                     <div className="app-header-actions">
-                        <Button
-                            disabled={!jobs.some(canPause)}
-                            onClick={() => guard(xfer.pauseAll())}
-                        >
-                            <Icon name="pause" />
-                            Pause all
-                        </Button>
-                        <Button
-                            disabled={!jobs.some(canResume)}
-                            onClick={() => guard(xfer.resumeAll())}
-                        >
-                            <Icon name="play" />
-                            Resume all
-                        </Button>
-                        <Button
-                            variant="ghost"
-                            onClick={() => setSettingsOpen(true)}
-                        >
-                            <Icon name="settings" />
-                            Settings
-                        </Button>
+                        <Tip text={TIPS.pauseAll}>
+                            <Button
+                                disabled={!jobs.some(canPause)}
+                                onClick={() => guard(xfer.pauseAll())}
+                            >
+                                <Icon name="pause" />
+                                Pause all
+                            </Button>
+                        </Tip>
+                        <Tip text={TIPS.resumeAll}>
+                            <Button
+                                disabled={!jobs.some(canResume)}
+                                onClick={() => guard(xfer.resumeAll())}
+                            >
+                                <Icon name="play" />
+                                Resume all
+                            </Button>
+                        </Tip>
+                        <Tip text={TIPS.settings}>
+                            <Button
+                                variant="ghost"
+                                onClick={() => setSettingsOpen(true)}
+                            >
+                                <Icon name="settings" />
+                                Settings
+                            </Button>
+                        </Tip>
                     </div>
                 )}
             </header>
@@ -116,6 +124,7 @@ function Transfers() {
                             <JobRow
                                 key={item.id}
                                 job={item}
+                                history={history}
                                 leaving={leaving}
                                 onReview={review}
                             />

@@ -12,33 +12,33 @@ import {
     type IconName,
 } from 'signal-design/react';
 
+import { baseName, percent, plural, shortenPath } from '../format';
+import { isPoint, type JobHistory } from '../io-history';
 import {
-    baseName,
-    formatBytes,
-    formatDuration,
-    formatRate,
-    percent,
-    plural,
-    shortenPath,
-} from '../format';
-import {
+    acceptsDecisions,
     actionsFor,
-    stateTone,
+    chartShowsFor,
     needsDecision,
+    stateTone,
     stateWords,
     type JobAction,
 } from '../job-words';
 import type { JobSummary } from '../protocol';
 import { usePorts } from '../ports-context';
+import { ACTION_TIPS, TIPS } from '../tips';
 import { useClock } from '../use-clock';
 import { useGuard } from '../use-guard';
 import { useHeld } from '../use-held';
+import { useJobHistory } from '../use-job-history';
+import { IoChart } from './io-chart';
 import { JobDetails } from './job-details';
-import { ProgressBar } from './progress-bar';
+import { JobFigures } from './job-figures';
 import { Swap } from './swap';
+import { Tip } from './tip';
 
 interface JobRowProps {
     job: JobSummary;
+    history: JobHistory;
     leaving: boolean;
     onReview: (job: JobSummary) => void;
 }
@@ -50,7 +50,7 @@ const LABELS: Record<JobAction, string> = {
     retry_now: 'Retry now',
     start_now: 'Start now',
     retry_failed: 'Retry failed',
-    remove: 'Remove',
+    remove: 'Remove from list',
 };
 
 const ICONS: Record<JobAction, IconName> = {
@@ -71,32 +71,30 @@ function sourcesLabel(sources: string[]): string {
         : plural(sources.length, 'item', 'items');
 }
 
-export function JobRow({ job, leaving, onReview }: JobRowProps) {
+export function JobRow({ job, history, leaving, onReview }: JobRowProps) {
     const { xfer } = usePorts();
     const guard = useGuard();
     const [expanded, setExpanded] = useState(false);
     const [confirmCancel, setConfirmCancel] = useState(false);
+    const samples = useJobHistory(history, job.id);
     const detailsMounted = useHeld(expanded, '--sd-motion-move');
     const now = useClock(job.state.type === 'waiting');
     const blocked = needsDecision(job);
     const tone = blocked ? 'warning' : stateTone(job.state);
     const running = job.state.type === 'running';
     const scanning = running && !job.scanDone && job.bytesTotal === 0;
-    const started = running || job.bytesTotal > 0 || job.filesTotal > 0;
-    const live =
-        !blocked &&
-        (running ||
-            job.state.type === 'paused' ||
-            job.state.type === 'waiting');
+    const moving = running && !blocked;
     const finished = job.state.type === 'done';
-    const barTone =
-        tone === 'success' || tone === 'danger' || tone === 'warning'
-            ? tone
-            : undefined;
-    const actions = actionsFor(job);
+    const chartOn = chartShowsFor(job, samples.some(isPoint));
+    const chartMounted = useHeld(chartOn, '--sd-motion-move');
+    const actions = actionsFor(job, chartOn);
     const shownPercent = finished
         ? 100
         : Math.floor(percent(job.bytesDone, job.bytesTotal));
+    const figureTone =
+        tone === 'success' || tone === 'danger' || tone === 'warning'
+            ? tone
+            : undefined;
 
     const act = (action: JobAction): void => {
         switch (action) {
@@ -116,6 +114,13 @@ export function JobRow({ job, leaving, onReview }: JobRowProps) {
                 return guard(xfer.remove(job.id));
         }
     };
+
+    const chartAction: JobAction | null =
+        job.state.type === 'running' || job.state.type === 'waiting'
+            ? 'pause'
+            : job.state.type === 'paused'
+              ? 'resume'
+              : null;
 
     return (
         <li
@@ -155,96 +160,132 @@ export function JobRow({ job, leaving, onReview }: JobRowProps) {
                             )}
                         </p>
                     </div>
-                    <ProgressBar
-                        label={`Progress of ${sourcesLabel(job.sources)}`}
-                        done={job.bytesDone}
-                        total={job.bytesTotal}
-                        tone={barTone}
-                        unknown={scanning}
-                    />
-                    <div className="job-readout">
-                        <p className="job-state" data-tone={tone ?? undefined}>
-                            <span
-                                className="sd-dot"
-                                data-tone={tone ?? undefined}
-                            />
-                            <Swap id={blocked ? 'blocked' : job.state.type}>
-                                {stateWords(job, now)}
-                            </Swap>
-                        </p>
-                        <div
-                            className="job-stats tabular-nums"
-                            data-live={live ? '' : undefined}
-                        >
-                            <span className="job-stat-bytes">
-                                {started ? (
-                                    <>
-                                        <b>{formatBytes(job.bytesDone)}</b> of{' '}
-                                        {formatBytes(job.bytesTotal)}
-                                        {job.scanDone || !running
-                                            ? ''
-                                            : ' so far'}
-                                    </>
-                                ) : (
-                                    'Not started'
-                                )}
-                            </span>
-                            {live && (
-                                <>
-                                    <span className="job-stat-rate">
-                                        {running ? formatRate(job.rate) : ''}
-                                    </span>
-                                    <span className="job-stat-eta">
-                                        {running
-                                            ? job.etaSecs === null
-                                                ? 'Estimating time'
-                                                : `${formatDuration(job.etaSecs)} left`
-                                            : ''}
-                                    </span>
-                                </>
+                    <div
+                        className="job-chart-drawer"
+                        data-open={chartOn ? '' : undefined}
+                    >
+                        <div className="job-chart-inner">
+                            {chartMounted && (
+                                <IoChart
+                                    samples={samples}
+                                    label={`Speed and disk pressure of ${sourcesLabel(job.sources)} over the last 5 minutes`}
+                                    status={
+                                        <span
+                                            className="sd-status"
+                                            data-tone={
+                                                moving
+                                                    ? 'success'
+                                                    : job.state.type ===
+                                                            'waiting' || blocked
+                                                      ? 'warning'
+                                                      : undefined
+                                            }
+                                            data-live={moving ? '' : undefined}
+                                        >
+                                            {moving
+                                                ? 'live'
+                                                : blocked
+                                                  ? 'idle'
+                                                  : job.state.type}
+                                        </span>
+                                    }
+                                    control={
+                                        chartAction !== null && (
+                                            <Tip
+                                                text={ACTION_TIPS[chartAction]}
+                                            >
+                                                <Button
+                                                    size="sm"
+                                                    aria-pressed={
+                                                        job.state.type ===
+                                                        'paused'
+                                                    }
+                                                    onClick={() =>
+                                                        act(chartAction)
+                                                    }
+                                                >
+                                                    <Icon
+                                                        name={
+                                                            ICONS[chartAction]
+                                                        }
+                                                    />
+                                                    {LABELS[chartAction]}
+                                                </Button>
+                                            </Tip>
+                                        )
+                                    }
+                                />
                             )}
-                            <span className="job-stat-files">
-                                {started &&
-                                    `${plural(job.filesDone, 'file', 'files')} of ${job.filesTotal.toLocaleString()}`}
-                            </span>
                         </div>
                     </div>
+                    <p className="job-state" data-tone={tone ?? undefined}>
+                        <span
+                            className="sd-dot"
+                            data-tone={tone ?? undefined}
+                        />
+                        <Swap id={blocked ? 'blocked' : job.state.type}>
+                            {stateWords(job, now)}
+                        </Swap>
+                    </p>
+                    <JobFigures
+                        job={job}
+                        samples={samples}
+                        moving={moving}
+                        tone={figureTone}
+                    />
                     <div className="job-foot">
                         <div className="job-foot-start">
-                            {job.conflicts > 0 && (
+                            {acceptsDecisions(job) && (
+                                <Tip text={TIPS.resolve}>
+                                    <Button
+                                        size="sm"
+                                        tone="warning"
+                                        onClick={() => onReview(job)}
+                                    >
+                                        {`Resolve ${plural(job.conflicts, 'conflict', 'conflicts')}`}
+                                    </Button>
+                                </Tip>
+                            )}
+                            <Tip
+                                text={
+                                    expanded
+                                        ? TIPS.hideDetails
+                                        : TIPS.showDetails
+                                }
+                            >
                                 <Button
                                     size="sm"
-                                    tone="warning"
-                                    onClick={() => onReview(job)}
+                                    variant="ghost"
+                                    className="job-toggle"
+                                    aria-expanded={expanded}
+                                    onClick={() => setExpanded(!expanded)}
                                 >
-                                    {`Resolve ${plural(job.conflicts, 'conflict', 'conflicts')}`}
+                                    <Icon name="chevron-down" />
+                                    {expanded ? 'Hide details' : 'Show details'}
                                 </Button>
-                            )}
-                            <Button
-                                size="sm"
-                                variant="ghost"
-                                className="job-toggle"
-                                aria-expanded={expanded}
-                                onClick={() => setExpanded(!expanded)}
-                            >
-                                <Icon name="chevron-down" />
-                                {expanded ? 'Hide details' : 'Show details'}
-                            </Button>
+                            </Tip>
                         </div>
                         <Swap id={actions.join()} align="end">
                             <span className="job-actions">
                                 {actions.map((action, index) => (
-                                    <Button
+                                    <Tip
                                         key={action}
-                                        size="sm"
-                                        variant={
-                                            index === 0 ? 'default' : 'ghost'
-                                        }
-                                        onClick={() => act(action)}
+                                        text={ACTION_TIPS[action]}
                                     >
-                                        <Icon name={ICONS[action]} />
-                                        {LABELS[action]}
-                                    </Button>
+                                        <Button
+                                            size="sm"
+                                            variant={
+                                                index === 0 &&
+                                                action !== 'cancel'
+                                                    ? 'default'
+                                                    : 'ghost'
+                                            }
+                                            onClick={() => act(action)}
+                                        >
+                                            <Icon name={ICONS[action]} />
+                                            {LABELS[action]}
+                                        </Button>
+                                    </Tip>
                                 ))}
                             </span>
                         </Swap>

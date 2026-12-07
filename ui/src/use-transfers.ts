@@ -1,5 +1,14 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useReducer,
+    useRef,
+    useState,
+} from 'react';
 
+import { JobHistory } from './io-history';
+import { needsDecision } from './job-words';
 import type { XferGateway } from './ports';
 import type { ItemView, JobId, JobSummary } from './protocol';
 
@@ -51,6 +60,7 @@ export interface Transfers {
     connected: boolean;
     /** Newest first. */
     jobs: JobSummary[];
+    history: JobHistory;
 }
 
 /**
@@ -66,6 +76,7 @@ export function useTransfers(
         connected: false,
         jobs: new Map(),
     });
+    const [history] = useState(() => new JobHistory());
     const conflictRef = useRef(onConflict);
 
     useEffect(() => {
@@ -74,17 +85,25 @@ export function useTransfers(
 
     const load = useCallback(async (): Promise<void> => {
         try {
-            dispatch({ type: 'loaded', jobs: await xfer.listJobs() });
+            const jobs = await xfer.listJobs();
+
+            for (const job of jobs) {
+                history.record(job, needsDecision(job));
+            }
+
+            dispatch({ type: 'loaded', jobs });
         } catch {
             dispatch({ type: 'connected', connected: false });
         }
-    }, [xfer]);
+    }, [xfer, history]);
 
     useEffect(() => {
         const stopEvents = xfer.onEvent((event) => {
             if (event.type === 'job') {
+                history.record(event.job, needsDecision(event.job));
                 dispatch({ type: 'job', job: event.job });
             } else if (event.type === 'job_removed') {
+                history.forget(event.job);
                 dispatch({ type: 'removed', job: event.job });
             } else if (event.type === 'conflict') {
                 conflictRef.current({ job: event.job, item: event.item });
@@ -104,7 +123,7 @@ export function useTransfers(
             stopEvents();
             stopConnection();
         };
-    }, [xfer, load]);
+    }, [xfer, load, history]);
 
     const { connected } = state;
 
@@ -126,5 +145,5 @@ export function useTransfers(
         [state.jobs],
     );
 
-    return { connected, jobs };
+    return { connected, jobs, history };
 }

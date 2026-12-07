@@ -1,7 +1,7 @@
 const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
 
-/** 1 536 000 becomes "1.5 MB"; decimal units, like the NAS and the OS file manager report them. */
-export function formatBytes(bytes: number): string {
+/** 1 536 000 becomes `{ value: "1.54", unit: "MB" }`; decimal units, like the NAS and the OS file manager report them. */
+export function splitBytes(bytes: number): { value: string; unit: string } {
     let value = Math.max(0, bytes);
     let unit = 0;
 
@@ -12,7 +12,13 @@ export function formatBytes(bytes: number): string {
 
     const digits = unit === 0 || value >= 100 ? 0 : value >= 10 ? 1 : 2;
 
-    return `${value.toFixed(digits)} ${BYTE_UNITS[unit]}`;
+    return { value: value.toFixed(digits), unit: BYTE_UNITS[unit] ?? 'B' };
+}
+
+export function formatBytes(bytes: number): string {
+    const { value, unit } = splitBytes(bytes);
+
+    return `${value} ${unit}`;
 }
 
 export function formatRate(bytesPerSecond: number): string {

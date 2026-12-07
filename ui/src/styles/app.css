@@ -159,12 +159,28 @@
     transition: background-color var(--sd-motion-fast) var(--ease-out);
 }
 
-.job-readout {
+.job-chart-drawer {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows var(--sd-motion-move) var(--sd-ease-move);
+}
+
+.job-chart-drawer[data-open] {
+    grid-template-rows: 1fr;
+}
+
+.job-chart-inner {
+    min-height: 0;
+    overflow: hidden;
+}
+
+.sd-chart.job-chart {
+    --h: 220px;
     display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 4px var(--sd-space-block);
+    flex-direction: column;
+    gap: var(--sd-space-item);
+    margin: 0;
+    padding-top: var(--sd-space-block);
 }
 
 .job-state {
@@ -172,8 +188,7 @@
     align-items: baseline;
     gap: 10px;
     min-width: 0;
-    flex: 1 1 14rem;
-    margin: 0;
+    margin: var(--sd-space-item) 0 0;
     transition: color var(--sd-motion-fast) var(--ease-out);
 }
 
@@ -189,28 +204,50 @@
     color: var(--sd-success);
 }
 
-.job-stats {
+.job-figures {
     display: grid;
-    grid-template-columns: minmax(17ch, max-content) 15ch;
-    column-gap: 16px;
-    color: var(--sd-fg-subtle);
-    font-size: var(--text-sm);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--sd-space-block) var(--sd-space-item);
+    margin-top: var(--sd-space-block);
+}
+
+.job-figures[data-count='2'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.job-figure {
+    align-content: start;
+    min-width: 0;
+}
+
+.job-figure .sd-stat-value {
+    font-size: var(--text-xl);
     white-space: nowrap;
 }
 
-.job-stats[data-live] {
-    grid-template-columns: minmax(18ch, max-content) 10ch 16ch 16ch;
+.job-figure .sd-stat-value small {
+    font-size: var(--text-2xs);
 }
 
-.job-stats b {
-    color: var(--sd-fg);
-    font-weight: 500;
+.job-figure .sd-stat-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-.job-stat-rate,
-.job-stat-eta,
-.job-stat-files {
-    text-align: right;
+.job-figure[data-tone='danger'] .sd-stat-label {
+    color: var(--sd-danger);
+}
+
+.sd-spark.job-spark {
+    width: 100%;
+    height: 32px;
+}
+
+@media (max-width: 40rem) {
+    .job-figures {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 
 .job-foot {
