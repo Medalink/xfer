@@ -60,6 +60,22 @@ Tried and not kept: reading in 64 MiB chunks when the source is a spinning disk 
 7.6 GiB and an 11.7 GiB file from the HDD to the NAS took 86.4-88.0 s (16 MiB) and 86.7 s (64 MiB), because the share, not
 the source disk, set the rate. The earlier 25% gain does not appear when the share is the limit.
 
+Hash verification on the share, measured on 2026-12-07 (eight files of 3.0-3.8 GiB, 28 GiB per run, a distinct set of
+files per run so nothing is cached on the source, fresh destination every run, 90 s between runs, runs alternating
+between builds, the share at 100-200 MB/s that day). A Copy with `Verify::Size` ran at 166-171 MB/s from the HDD
+(the disk is the limit). With `Verify::Hash` the same files ran at 97-98 MB/s, and a Move of eight files from NVMe
+ran at 110-119 MB/s. The cause is the share, not the engine: it serves reads at 800-900 MB/s only for a file it has just
+written and flushed, and about 230 MB/s otherwise, and while a write is streaming it serves reads at 16-22 MB/s with
+any read size or queue depth (one 3.5 GiB file read back during a 150-200 MB/s write took 166 s; reading 64 MiB behind
+a writer reached 77 MB/s and did not slow the writer).
+
+Tried and not kept: a per-job finisher stage that took a flushed part file, read it back, renamed it and completed
+the item while the large worker copied the next file (one or two finisher threads, a queue of one or two files).
+The link stayed busy while it ran, but each readback then waited behind the writes: the hash copy ran at 101-109
+MB/s (against 97-98 without it) and the move at 102-105 MB/s (against 110-119), with the last 3-4 files read back
+alone at 230 MB/s after the last write. One large worker, so that each file is read back while nothing else writes,
+gave 83 MB/s with `Verify::Hash` and 123 MB/s with `Verify::Size` (one run each). The readback stays inline on the large worker.
+
 A session that reaches the share through a different network path can show robocopy copying 8 GiB in under a second
 with almost no traffic on the NIC. Take speed measurements from a session whose NIC counters move by the size of the
 file.
