@@ -4,7 +4,7 @@ minimumReleaseAgeExclude:
     - minimatch
 
 allowBuilds:
-    signal-design@https://codeload.github.com/Medalink/signal-design/tar.gz/71768ddf953be830d8e14ab4a630db2ba0c3ffbb: true
+    signal-design@https://codeload.github.com/Medalink/signal-design/tar.gz/bfa4dde36e5eff6c4de24d6425f84763f4c825c1: true
 overrides:
     minimatch: 11.0.10
     cross-spawn: 7.1.2

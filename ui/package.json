@@ -18,10 +18,11 @@
     },
     "dependencies": {
         "@tauri-apps/api": "2.12.5",
+        "chart.js": "4.6.2",
         "clsx": "2.1.1",
         "react": "19.3.1",
         "react-dom": "19.3.1",
-        "signal-design": "github:Medalink/signal-design#71768ddf953be830d8e14ab4a630db2ba0c3ffbb",
+        "signal-design": "github:Medalink/signal-design#bfa4dde36e5eff6c4de24d6425f84763f4c825c1",
         "tailwindcss": "4.3.5"
     },
     "devDependencies": {
