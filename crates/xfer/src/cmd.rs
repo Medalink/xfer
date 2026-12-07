@@ -147,6 +147,7 @@ fn add_inner(args: &AddArgs) -> Result<u8, u8> {
     if let Reply::JobAdded { job } = reply {
         say!("job {job} queued");
     }
+    show_app_ignoring_failure();
     Ok(0)
 }
 
@@ -177,6 +178,7 @@ fn paste_inner(dest: &Path) -> Result<u8, u8> {
     if let Reply::JobAdded { job } = reply {
         say!("job {job} queued");
     }
+    show_app_ignoring_failure();
     Ok(0)
 }
 
@@ -185,31 +187,52 @@ pub fn prompt(args: &PromptArgs) -> u8 {
 }
 
 fn prompt_inner(args: &PromptArgs) -> Result<u8, u8> {
+    let mut app_args: Vec<std::ffi::OsString> = Vec::new();
+    if args.copy {
+        app_args.push("--copy".into());
+    } else if args.move_files {
+        app_args.push("--move".into());
+    }
+    for path in &args.paths {
+        app_args.push(absolute(path)?.into_os_string());
+    }
+    start_app(&app_args)?;
+    Ok(0)
+}
+
+fn show_app_ignoring_failure() {
+    let _ = start_app(&[]);
+}
+
+fn start_app(args: &[std::ffi::OsString]) -> Result<(), u8> {
     let exe = std::env::current_exe().map_err(|e| {
         warn!("xfer: cannot find its own executable: {e}");
         EXIT_USAGE
     })?;
     let app = exe.with_file_name(format!("xfer-app{}", std::env::consts::EXE_SUFFIX));
     let mut process = std::process::Command::new(&app);
-    if args.copy {
-        process.arg("--copy");
-    } else if args.move_files {
-        process.arg("--move");
-    }
-    for path in &args.paths {
-        process.arg(absolute(path)?);
-    }
     process
+        .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     detach(&mut process);
+    let_app_take_focus();
     process.spawn().map(drop).map_err(|e| {
         warn!("xfer: cannot start {}: {e}", app.display());
         EXIT_UNREACHABLE
-    })?;
-    Ok(0)
+    })
 }
+
+#[cfg(windows)]
+fn let_app_take_focus() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
+    // SAFETY: AllowSetForegroundWindow takes a process id by value and touches no memory of ours.
+    unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+}
+
+#[cfg(unix)]
+fn let_app_take_focus() {}
 
 #[cfg(windows)]
 fn detach(process: &mut std::process::Command) {

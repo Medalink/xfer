@@ -36,6 +36,9 @@ pub struct LiveCounters {
     pub bytes_total: AtomicU64,
     pub files_done: AtomicU64,
     pub bytes_done: AtomicU64,
+    /// Bytes counted done without being copied (already at the destination, or skipped by a decision), kept out of
+    /// the rate.
+    pub bytes_skipped: AtomicU64,
     pub files_failed: AtomicU64,
     pub conflicts: AtomicU64,
     pub scan_done: AtomicBool,
@@ -53,6 +56,7 @@ impl LiveCounters {
         self.bytes_total.store(c.bytes_total, Ordering::Relaxed);
         self.files_done.store(c.files_done, Ordering::Relaxed);
         self.bytes_done.store(c.bytes_done, Ordering::Relaxed);
+        self.bytes_skipped.store(0, Ordering::Relaxed);
         self.files_failed.store(c.files_failed, Ordering::Relaxed);
         self.conflicts.store(c.conflicts, Ordering::Relaxed);
         self.scan_done.store(scan_done, Ordering::Relaxed);

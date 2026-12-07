@@ -401,7 +401,11 @@ impl Inner {
         if elapsed < RATE_WINDOW {
             return;
         }
-        let bytes = entry.live.bytes_done.load(Ordering::Relaxed);
+        let bytes = entry
+            .live
+            .bytes_done
+            .load(Ordering::Relaxed)
+            .saturating_sub(entry.live.bytes_skipped.load(Ordering::Relaxed));
         let running = entry.run.is_some() && entry.state == JobState::Running;
         let instant = if running {
             bytes.saturating_sub(entry.meter_bytes) as f64 / elapsed.as_secs_f64()
@@ -794,6 +798,7 @@ impl Engine {
                     delta.bytes_done = i64::try_from(size).unwrap_or(i64::MAX);
                     LiveCounters::add(&live.files_done, 1);
                     LiveCounters::add(&live.bytes_done, size);
+                    LiveCounters::add(&live.bytes_skipped, size);
                 }
                 Planned::Copy { decision, dest_rel } => {
                     item.state = item
