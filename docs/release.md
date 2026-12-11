@@ -97,7 +97,9 @@ Needed on each machine:
 
 - Windows: Node 24, `pnpm`, the Rust toolchain from `rust-toolchain.toml`, `cargo tauri` 2.12, `gh` logged in with
   rights to create releases, `pwsh`, and the signing tools `sign-command.json` names. Signing uses the cached `az login`
-  of the account that owns the signing profile; the script checks it before the long build.
+  of the account that owns the signing profile; the script checks it before the long build. Every build runs `pnpm`
+  from inside `ui/`: corepack's `pnpm` takes its version from the `package.json` in the working folder, the repository
+  root has none, and from there it runs corepack's newest pnpm, which refuses `ui/`'s pinned version.
 - Mac: Rust, Node, `pnpm`, `cargo tauri`, Xcode command line tools, a Developer ID Application identity in the signing
   keychain and an App Store Connect API key for notarization.
 - Linux host: Node, `pnpm`, `podman` and network for the first image build (`scripts/linux.Containerfile`).

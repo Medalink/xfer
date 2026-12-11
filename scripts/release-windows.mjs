@@ -72,8 +72,8 @@ export async function buildWindows({ src, out, work, version, targetDir, sign, l
   const evidence = []
   const env = { CARGO_TARGET_DIR: targetDir }
   say('windows: building the UI and the xfer CLI and shell')
-  await run('pnpm --dir ui install --frozen-lockfile', [], { cwd: src, log, shell: true })
-  await run('pnpm --dir ui build', [], { cwd: src, log, shell: true })
+  await run('pnpm install --frozen-lockfile', [], { cwd: join(src, 'ui'), log, shell: true })
+  await run('pnpm build', [], { cwd: join(src, 'ui'), log, shell: true })
   await run('cargo', ['build', '--release', '--locked', '-p', 'xfer', '-p', 'xfer-shell'], { cwd: src, env, log })
 
   const stage = join(work, 'stage')

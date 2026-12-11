@@ -4,7 +4,7 @@
   "version": "0.0.0-dev",
   "identifier": "dev.xfer.app",
   "build": {
-    "beforeBuildCommand": "pnpm --dir ui install --frozen-lockfile && pnpm --dir ui build && cargo build --release --locked -p xfer -p xfer-shell",
+    "beforeBuildCommand": "cd ui && pnpm install --frozen-lockfile && pnpm build && cd .. && cargo build --release --locked -p xfer -p xfer-shell",
     "frontendDist": "../ui/dist"
   },
   "app": {
