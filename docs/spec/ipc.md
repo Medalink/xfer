@@ -10,7 +10,9 @@ the app never stops a transfer.
   lock and socket. It holds `journal.db`, `daemon.lock`, `daemon.pid`, `daemon.log` (rotated at 8 MiB) and, off
   Windows, `xfer.sock`.
 - The daemon takes an exclusive lock on `daemon.lock` (`File::try_lock` from std) and writes its process id to
-  `daemon.pid`. A second `xfer serve` that cannot take the lock exits 0 with "already running".
+  `daemon.pid`. A second `xfer serve` that cannot take the lock exits 0 with "already running". Taking the lock
+  proves no daemon lives here, so any `xfer.sock` already in the data dir is stale (a SIGKILLed daemon leaves it
+  behind on Unix) and the starting daemon removes it before binding.
 - It listens on a local socket through the `interprocess` crate: the named pipe `\\.\pipe\xfer-<user name>` on Windows
   (remote clients rejected; with `XFER_DATA_DIR` set the name also carries a hash of that directory), and
   `<data dir>/xfer.sock` with mode 0600 in a 0700 directory elsewhere.

@@ -58,6 +58,21 @@ fn private_socket(path: &Path) {
     let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
 }
 
+#[cfg(unix)]
+fn clear_stale_socket(data_dir: &Path) -> Result<(), String> {
+    let path = data_dir.join("xfer.sock");
+    match fs::metadata(&path) {
+        Ok(_) => fs::remove_file(&path).map_err(|e| format!("xfer.sock: {e}")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("xfer.sock: {e}")),
+    }
+}
+
+#[cfg(not(unix))]
+fn clear_stale_socket(_data_dir: &Path) -> Result<(), String> {
+    Ok(())
+}
+
 fn trim_log(path: &Path) {
     if fs::metadata(path).is_ok_and(|m| m.len() > 8 * 1024 * 1024) {
         let _ = fs::rename(path, path.with_extension("log.old"));
@@ -71,6 +86,7 @@ pub fn serve(data_dir: &Path, idle_exit: Duration) -> Result<ServeEnd, String> {
     let Some(_lock) = take_lock(data_dir)? else {
         return Ok(ServeEnd::AlreadyRunning);
     };
+    clear_stale_socket(data_dir)?;
     let _ = fs::write(data_dir.join("daemon.pid"), std::process::id().to_string());
     let log_path = data_dir.join("daemon.log");
     trim_log(&log_path);
