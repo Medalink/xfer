@@ -104,6 +104,11 @@ Needed on each machine:
   keychain and an App Store Connect API key for notarization.
 - Linux host: Node, `pnpm`, `podman` and network for the first image build (`scripts/linux.Containerfile`).
 
+If `%LOCALAPPDATA%\tauri` becomes a real folder again (a Tauri build that did not go through the link wrote there),
+`release.mjs` stops before the Windows build with `Tauri keeps its NSIS tools in ...`. Merge its newer `NSIS`,
+`NSIS-3.13` and `NSIS-plugins` folders into `windows.toolCache`, remove the folder, and link it again:
+`New-Item -ItemType Junction -Path "$env:LOCALAPPDATA\tauri" -Target <toolCache>`.
+
 ## The updater key
 
 The app accepts an update only when it is signed with the minisign key whose public half is in
