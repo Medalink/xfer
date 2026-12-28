@@ -120,8 +120,20 @@ mkdir -p "$check/data"
 note "xfer version: $("$check/squashfs-root/usr/bin/xfer" version)"
 export XFER_DATA_DIR="$check/data"
 if command -v xvfb-run >/dev/null; then
-  APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a "$out/$name.AppImage" >"$check/app.log" 2>&1 &
+  APPIMAGE_EXTRACT_AND_RUN=1 setsid xvfb-run -a "$out/$name.AppImage" >"$check/app.log" 2>&1 &
   app_pid=$!
+  stop_app() {
+    kill -- -"$app_pid" 2>/dev/null || true
+    wait "$app_pid" 2>/dev/null || true
+    for _ in $(seq 1 20); do
+      kill -0 -- -"$app_pid" 2>/dev/null || break
+      sleep 0.5
+    done
+    kill -KILL -- -"$app_pid" 2>/dev/null || true
+    "$check/squashfs-root/usr/bin/xfer" stop >/dev/null 2>&1 || true
+  }
+  trap stop_app EXIT
+  trap 'exit 1' INT TERM HUP
   started=0
   for _ in $(seq 1 40); do
     if grep -q "daemon $version starts" "$check/data/daemon.log" 2>/dev/null; then started=1; break; fi
@@ -129,10 +141,8 @@ if command -v xvfb-run >/dev/null; then
   done
   answered=0
   if [ "$started" = 1 ] && "$check/squashfs-root/usr/bin/xfer" ls >/dev/null 2>&1; then answered=1; fi
-  "$check/squashfs-root/usr/bin/xfer" stop >/dev/null 2>&1 || true
-  pkill -P "$app_pid" 2>/dev/null || true
-  kill "$app_pid" 2>/dev/null || true
-  wait "$app_pid" 2>/dev/null || true
+  stop_app
+  trap - EXIT INT TERM HUP
   [ "$started" = 1 ] || fail "the AppImage did not start its daemon under xvfb; see $check/app.log"
   [ "$answered" = 1 ] || fail "the daemon started but did not answer xfer ls; see $check/app.log"
   note "launch check: the AppImage started daemon $version under xvfb and it answered xfer ls"
