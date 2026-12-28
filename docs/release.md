@@ -102,7 +102,11 @@ Needed on each machine:
   root has none, and from there it runs corepack's newest pnpm, which refuses `ui/`'s pinned version.
 - Mac: Rust, Node, `pnpm`, `cargo tauri`, Xcode command line tools, a Developer ID Application identity in the signing
   keychain and an App Store Connect API key for notarization.
-- Linux host: Node, `pnpm`, `podman` and network for the first image build (`scripts/linux.Containerfile`).
+- Linux host: Node, `pnpm`, `curl`, `podman` and network for the first image build (`scripts/linux.Containerfile`) and
+  the first download of the AppImage runtime. `build-linux.sh` pins that runtime by sha256 and keeps it in the build
+  cache, so the AppImage step no longer downloads it during the bundle. When type2-runtime's `continuous` release moves
+  on and the cache is empty, the build stops and names the new digest; review that runtime and update
+  `appimage_runtime_sha256`.
 
 If `%LOCALAPPDATA%\tauri` becomes a real folder again (a Tauri build that did not go through the link wrote there),
 `release.mjs` stops before the Windows build with `Tauri keeps its NSIS tools in ...`. Merge its newer `NSIS`,

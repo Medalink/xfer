@@ -12,13 +12,16 @@
 # caller) and evidence.txt. The updater key never comes here.
 #
 # Environment: XFER_TARGET_DIR (cargo target, default beside --src), XFER_CACHE_DIR (registry, git and Tauri tool
-# caches kept between runs, default beside --src), TMPDIR (the host's scratch; the launch check extracts there).
+# caches and the pinned AppImage runtime, kept between runs, default beside --src), TMPDIR (the host's scratch; the
+# launch check extracts there).
 set -euo pipefail
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 glibc_max=2.35
 tauri_cli=2.12.4
+appimage_runtime_url=https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64
+appimage_runtime_sha256=617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46
 
 src='' version='' out=''
 while [ $# -gt 0 ]; do
@@ -36,7 +39,23 @@ src=$(cd "$src" && pwd)
 out=$(cd "$out" && pwd)
 target=${XFER_TARGET_DIR:-$src/../target}
 cache=${XFER_CACHE_DIR:-$src/../cache}
-mkdir -p "$target" "$cache/registry" "$cache/git" "$cache/tauri"
+mkdir -p "$target" "$cache/registry" "$cache/git" "$cache/tauri" "$cache/appimage"
+runtime="$cache/appimage/runtime-x86_64-$appimage_runtime_sha256"
+sha256_of() { sha256sum "$1" | cut -d' ' -f1; }
+if [ ! -f "$runtime" ] || [ "$(sha256_of "$runtime")" != "$appimage_runtime_sha256" ]; then
+  part=$(mktemp "$runtime.XXXXXX.part")
+  if ! curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 --max-time 300 -o "$part" "$appimage_runtime_url"; then
+    rm -f "$part"
+    fail "could not download the AppImage runtime from $appimage_runtime_url"
+  fi
+  got=$(sha256_of "$part")
+  if [ "$got" != "$appimage_runtime_sha256" ]; then
+    rm -f "$part"
+    fail "the AppImage runtime at $appimage_runtime_url is now sha256 $got, not $appimage_runtime_sha256; review it and update appimage_runtime_sha256"
+  fi
+  chmod 644 "$part"
+  mv -f "$part" "$runtime"
+fi
 evidence="$out/evidence.txt"
 : >"$evidence"
 note() { echo "$*" | tee -a "$evidence"; }
@@ -59,6 +78,7 @@ rm -rf "$target/release/bundle"
 podman run --rm \
   -v "$src:$src" -v "$target:$target" -v "$out:$out" \
   -v "$cache/registry:/usr/local/cargo/registry" -v "$cache/git:/usr/local/cargo/git" -v "$cache/tauri:/root/.cache/tauri" \
+  -v "$runtime:/opt/appimage-runtime:ro" -e LDAI_RUNTIME_FILE=/opt/appimage-runtime \
   -w "$src" -e CARGO_TARGET_DIR="$target" -e CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-8}" \
   -e NO_STRIP=true -e APPIMAGE_EXTRACT_AND_RUN=1 -e CI=true -e XFER_BUILD_CONFIG="$out/build.json" \
   "$image" sh -ec '
