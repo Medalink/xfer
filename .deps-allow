@@ -1,0 +1,2 @@
+cargo zbus@5.19.1 https://rustsec.org/advisories/RUSTSEC-2026-0724
+cargo zbus_macros@5.19.1 https://rustsec.org/advisories/RUSTSEC-2026-0724
