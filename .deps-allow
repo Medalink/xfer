@@ -2,3 +2,5 @@ cargo zbus@5.19.2 https://rustsec.org/advisories/RUSTSEC-2026-0740
 cargo zbus_macros@5.19.2 https://rustsec.org/advisories/RUSTSEC-2026-0740
 cargo zvariant@5.15.2 https://rustsec.org/advisories/RUSTSEC-2026-0741
 cargo zvariant_utils@4.2.1 https://rustsec.org/advisories/RUSTSEC-2026-0741
+pnpm minimatch@11.0.25 https://github.com/Medalink/xfer/security/dependabot/2
+pnpm @isaacs/nonrecursive-glob-match@1.1.13 https://github.com/Medalink/xfer/security/dependabot/2

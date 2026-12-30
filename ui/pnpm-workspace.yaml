@@ -2,9 +2,10 @@ minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
     - cross-spawn
     - minimatch
+    - '@isaacs/nonrecursive-glob-match@1.1.13'
 
 allowBuilds:
     signal-design@https://codeload.github.com/Medalink/signal-design/tar.gz/bfa4dde36e5eff6c4de24d6425f84763f4c825c1: true
 overrides:
-    minimatch: 11.0.10
+    minimatch: 11.0.25
     cross-spawn: 7.1.2
